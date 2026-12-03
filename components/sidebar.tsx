@@ -1124,7 +1124,12 @@ function SessionsSidebar() {
                         <button className="rounded-lg px-2.5 py-1.5 text-left hover:bg-accent" onClick={()=>{const chat=listed?.find(c=>c.id===ctxChatId);if(chat)void updateChat(chat.id,{pinned:!chat.pinned});setCtxChatId(null);returnFocus();}}>{listed?.find(c=>c.id===ctxChatId)?.pinned?'Unpin chat':'Pin chat'}</button>
                         <div className="my-1 border-t border-border/60"/><span className="px-2.5 pt-1 text-[11px] text-muted-foreground">Move to project</span>
                         {[{id:'',name:'No project'},...projects].map(project=>{const current=(listed?.find(c=>c.id===ctxChatId)?.projectId??'')===project.id;return <button key={project.id} aria-current={current||undefined} className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent" onClick={()=>{if(!current)void updateChat(ctxChatId,{projectId:project.id||null});setCtxChatId(null);returnFocus();}}><span className="min-w-0 flex-1 truncate">{project.name}</span>{current&&<CheckIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />}</button>;})}
-						<CoverageMenuBlock chatId={ctxChatId} />
+						{listed?.some((c) => c.id === ctxChatId && c.kind !== "practice") && (
+							<>
+								<div className="my-0.5 border-t border-border/60" aria-hidden="true" />
+								<CoverageMenuBlock chatId={ctxChatId} />
+							</>
+						)}
 					</MenuShell>
 				)}
 

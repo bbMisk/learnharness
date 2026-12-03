@@ -13,6 +13,7 @@ interface Pending { op: string; resolve: (v: unknown) => void; reject: (e: Error
 interface BridgeState {
  status: ChatGPTStatus; stamp: Stamp; models: Model<"openai-responses">[]; accountModels: Map<string, Model<"openai-responses">[]>; catalogAccount: string | null;
  pending: Map<string, Pending>; controllers: Map<AbortController, boolean>; listeners: Set<() => void>; counter: number; catalogRequest: number;
+ catalogRefresh?: { sequence: number; completion: Promise<void> };
 }
 const key = Symbol.for("lh.chatgpt.bridge");
 const unavailable = (): ChatGPTStatus => ({ available: false, pending: false, allowBackgroundUse: true, activeId: null, accounts: [], error: null });
@@ -161,25 +162,37 @@ export async function refreshChatGPTModels(supported: Model<"openai-responses">[
  const state = bridge();
  if (!runtimeConnected()) { clearCatalog(state); return; }
  const sequence = ++state.catalogRequest;
- try {
-  const value = await chatGPTRequest<ModelsValue>("models");
-  if (sequence !== state.catalogRequest || !validStamp(value)) return;
-  acceptStatus(state, value);
-  if (value.epoch !== state.stamp.epoch || value.authorityRevision !== state.stamp.authorityRevision || value.accountId !== state.status.activeId || !chatGPTConnected()) return;
-  state.catalogAccount = value.accountId;
-  state.models = projectChatGPTModels(value.models.map(entry => ({ ...entry, slug: entry.id, display_name: entry.name, visibility: "list" })), supported).models;
-  state.accountModels.clear();
-  if (value.accountModels && typeof value.accountModels === "object") {
-   for (const [accId, rawList] of Object.entries(value.accountModels)) {
-    if (!Array.isArray(rawList)) continue;
-    const projected = projectChatGPTModels(rawList.map(entry => ({ ...entry, slug: entry.id, display_name: entry.name, visibility: "list" })), supported).models;
-    state.accountModels.set(accId, projected);
+ const completion = (async () => {
+  try {
+   const value = await chatGPTRequest<ModelsValue>("models");
+   if (sequence !== state.catalogRequest || !validStamp(value)) return;
+   acceptStatus(state, value);
+   if (value.epoch !== state.stamp.epoch || value.authorityRevision !== state.stamp.authorityRevision || value.accountId !== state.status.activeId || !chatGPTConnected()) return;
+   state.catalogAccount = value.accountId;
+   state.models = projectChatGPTModels(value.models.map(entry => ({ ...entry, slug: entry.id, display_name: entry.name, visibility: "list" })), supported).models;
+   state.accountModels.clear();
+   if (value.accountModels && typeof value.accountModels === "object") {
+    for (const [accId, rawList] of Object.entries(value.accountModels)) {
+     if (!Array.isArray(rawList)) continue;
+     const projected = projectChatGPTModels(rawList.map(entry => ({ ...entry, slug: entry.id, display_name: entry.name, visibility: "list" })), supported).models;
+     state.accountModels.set(accId, projected);
+    }
+   } else if (value.accountId) {
+    state.accountModels.set(value.accountId, state.models);
    }
-  } else if (value.accountId) {
-   state.accountModels.set(value.accountId, state.models);
-  }
-
- } catch { if (sequence === state.catalogRequest) clearCatalog(state); }
+  } catch { if (sequence === state.catalogRequest) clearCatalog(state); }
+ })();
+ state.catalogRefresh = { sequence, completion };
+ await completion;
+ // A superseded response is deliberately discarded. Its caller must not
+ // mistake that completion for a hydrated catalog while the winning read
+ // is still pending. Follow only actual newer requests, not invalidations.
+ let awaited = sequence;
+ while (state.catalogRefresh && state.catalogRefresh.sequence === state.catalogRequest && state.catalogRefresh.sequence > awaited) {
+  const current = state.catalogRefresh;
+  awaited = current.sequence;
+  await current.completion;
+ }
 }
 export function chatGPTAbortController(background = true): { controller: AbortController; release: () => void } {
  const state = bridge(); const controller = new AbortController(); state.controllers.set(controller, background);

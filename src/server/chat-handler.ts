@@ -64,7 +64,7 @@ import { composeInstructions } from "../agent/teacher-agent.ts";
 import { ensureCompacted, kickCompaction, effectiveThresholdTokens, projectedContextTokens, compactionInFlight } from "./compaction.ts";
 import { COMPACTION_RESERVE_TOKENS } from "../core/compaction.ts";
 import { sideQuestionsEnabled } from "../core/fork-config.ts";
-import { catalogContextLimits, prepareConnectionCatalog } from "./model-catalog.ts";
+import { catalogContextLimits, prepareConnectionCatalog, refreshConnectionCatalog } from "./model-catalog.ts";
 import { emit } from "../core/events.ts";
 import { settledTurnResponse } from "./turn-runs.ts";
 import { asAgentMessages, type LhMessage } from "../core/native-messages.ts";
@@ -138,6 +138,19 @@ const jobRunner = createJobRunner({
  *  (/api/graph/import) hit the same single-flight registry. */
 export const extraction = createExtractionPipeline({
 	...stores,
+	getChunkTokens: () => effectiveSettings().graph.extractionChunkTokens,
+	stageProvider: (role) => resolveStageProvider(role),
+	prepareStages: () => {
+		const providers = [resolveStageProvider("extractor"), resolveStageProvider("auditor")];
+		// Do not contact a catalog when one stage has no configured model.
+		if (providers.some((provider) => !provider)) return undefined;
+		const chatGPT = providers.some((provider) => isChatGPTProvider(provider)); // FORK: multi-account ChatGPT provider IDs
+		const native = providers.find((provider) => !isChatGPTProvider(provider) && isSubscriptionProvider(provider));
+		if (!chatGPT && !native) return undefined;
+		// The native provider IDs share one snapshot transport. Refresh each
+		// needed transport once, through the existing catalog owner.
+		return refreshConnectionCatalog(chatGPT && native ? undefined : chatGPT ? "chatgpt" : native);
+	},
 	// BYOK (owner, 2026-09-22): the extraction stages resolve the chain —
 	// role override → slot → NOTHING — read FRESH per stage call; an empty
 	// chain flows through as undefined and the pipeline refuses the run
@@ -167,6 +180,10 @@ setTurnRunner(async (chatId, input) => {
  *  the chain (role override → slot → NOTHING) may end empty, and undefined
  *  flows through to the per-need refusal gates (runner/extraction), read
  *  FRESH so a settings PUT between dispatch and spawn lands. */
+function resolveStageProvider(role: ModelRole): string | undefined {
+	return resolveRoleSpec(role, stores.settingsStore.readSettings())?.provider;
+}
+
 function resolveEngine(role: ModelRole): PiEngine | undefined {
 	const spec = resolveRoleSpec(role, stores.settingsStore.readSettings());
 	return spec ? piEngineForSpec(spec, true, undefined, retentionForSlot(ROLE_SLOT[role])) : undefined;

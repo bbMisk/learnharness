@@ -246,6 +246,10 @@ test("helpers switch off (LH_ANTIGRAVITY_HELPERS=0): denied doors refuse before 
 	assert.match((await steered.json()).error, /Automatic follow-ups stay queued/);
 
 	// The production extraction pipeline with its cheap tier pinned to Antigravity.
+	chatStore.saveMessages(chat.id, [
+		{ id: "m_u1", role: "user", content: "Teach me limits", timestamp: 1 },
+		{ id: "m_a1", role: "assistant", api: "antigravity-acp", provider: "antigravity", model: SPEC.id, stopReason: "stop", timestamp: 2, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, content: [{ type: "text", text: "A limit captures nearby behavior as x approaches a point." }] },
+	]);
 	writeSettings({ version: 1, graph: { enabled: false }, models: { cheap: { model: SPEC }, strong: { model: SPEC } } });
 	await assert.rejects(extraction.runExtraction(chat.id), (error: unknown) => error instanceof ProviderKeyMissingError && error.message === ANTIGRAVITY_LESSONS_ONLY);
 

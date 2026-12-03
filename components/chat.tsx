@@ -25,6 +25,7 @@ import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog-lazy";
 import { ChatActionsContext } from "@/components/chat-actions";
 import { Hint } from "@/components/ui/hint";
+import { cn } from "@/lib/utils";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { useStickToBottomContext, type StickToBottomContext } from "use-stick-to-bottom";
 import {
@@ -1673,20 +1674,26 @@ export function Chat({
 					{/* The plan chip opens the full-DAG popup at every width; the
 					    marginalia is the wide-screen glance view. */}
 					{planTree && (
-						<Hint label="Open the full plan" side="bottom">
-<button
-							type="button"
-							data-testid="plan-chip"
-							onClick={(e) => {
-								blurAfterPointerClick(e);
-								setPlanOpen(true);
-							}}
-							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground"
-						>
-							<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
-							Plan
-						</button>
-</Hint>
+						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
+							<button
+								type="button"
+								data-testid="plan-chip"
+								aria-expanded={planOpen}
+								onClick={(e) => {
+									blurAfterPointerClick(e);
+									setPlanOpen((open) => !open);
+								}}
+								className={cn(
+									"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
+									planOpen
+										? "border-border bg-accent text-foreground"
+										: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
+								)}
+							>
+								<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
+								Plan
+							</button>
+						</Hint>
 					)}
 					{hasTracking && <LessonTrackerChip shown={trackerShown && !trackerCramped} onToggle={toggleTrackerChip} />}
 					{kind !== "practice" && <CramToggle chatId={chatId} on={cram} beginSave={beginCramSave} />}

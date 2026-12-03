@@ -67,6 +67,7 @@ function uncachedCoverage(chatId: string) {
 		uncoveredTokens: cov.uncoveredTokens,
 		running: false,
 		lastFoldedAt,
+		lastError: null,
 	};
 }
 
