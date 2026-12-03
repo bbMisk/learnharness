@@ -45,11 +45,14 @@ function DispatchStatus({ toolCallId, kind }: { toolCallId: string; kind: JobKin
 	const [open, setOpen] = useState(false);
 	const [now, setNow] = useState(() => Date.now());
 	const working = job ? jobDisplay(job).working : false;
+	const createdAt = job?.createdAt;
+	const createdMs = createdAt ? Date.parse(createdAt) : Number.NaN;
 	useEffect(() => {
-		if (!working) return;
+		if (!working || !Number.isFinite(createdMs)) return;
+		setNow(Date.now());
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
-	}, [working]);
+	}, [working, createdMs]);
 	// Opening the inspector shows the result at once: warm its renderers.
 	const hasResult = job?.result !== undefined;
 	useEffect(() => {

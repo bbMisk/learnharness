@@ -96,21 +96,20 @@ async function lesson(general: Record<string, unknown>): Promise<{ chatId: strin
 	requests = [];
 	script = [
 		call("probe", "probe_done", { assessment: { strands: [{ strand: "limits", assessment: "Gets the intuition; the epsilon-delta form is new." }] } }),
-		text("closing", "Thanks, that tells me where to start."),
 		call("ask", "ask_user_question", { question: "Which kind of function should the first example use?" }),
 		text("reaction", "Good, polynomials it is."),
 	];
 	const chat = chatStore.createChat("Shared handoff fixture");
 	const first = await handleChatInput(chat.id, { type: "text", text: "Teach me limits." });
 	assert.equal(first.status, 200, await first.clone().text());
-	await settle(chat.id, () => requests.length === 3 && !!danglingQuestionOf(chatStore.getChat(chat.id)!.messages));
+	await settle(chat.id, () => requests.length === 2 && !!danglingQuestionOf(chatStore.getChat(chat.id)!.messages));
 	const question = danglingQuestionOf(chatStore.getChat(chat.id)!.messages)!;
 	const answered = await handleChatInput(chat.id, { type: "answer", toolCallId: question.toolCallId, answer: {
 		kind: "ask", tool: "ask_user_question", questionText: "Which kind of function should the first example use?",
 		dontKnow: false, answers: [], text: "Polynomials", answeredAt: new Date(0).toISOString(),
 	} });
 	assert.equal(answered.status, 200, await answered.clone().text());
-	await settle(chat.id, () => requests.length === 4);
+	await settle(chat.id, () => requests.length === 3);
 	assert.equal(script.length, 0, "every scripted reply was requested");
 	return { chatId: chat.id, bodies: requests };
 }
@@ -141,28 +140,27 @@ test("eligibility: mid-conversation system messages AND tool changes, else today
 
 test("ON: the teacher keeps the prober's request prefix and gets its own instructions and tools at the handoff", async () => {
 	const { bodies } = await lesson({ sharedHandoffPrefix: true });
-	const [probe, closing, teacherFirst, teacherSecond] = bodies as [Body, Body, Body, Body];
+	const [probe, teacherFirst, teacherSecond] = bodies as [Body, Body, Body];
 
 	// The prober's own requests are today's: its tools, then its instructions.
 	assert.equal(probe.input[0].type, "additional_tools");
 	assert(toolNames(probe.input[0]).includes("probe_done"));
 	assert.deepEqual(probe.input[1], { role: "developer", content: proberInstructions });
-	assert.deepEqual(closing.input.slice(0, probe.input.length), probe.input);
 
 	// Everything but input is the same request: model, cache key, reasoning, …
-	assert.equal(closing.prompt_cache_key, teacherFirst.prompt_cache_key);
-	assert.deepEqual(withoutInput(teacherFirst), withoutInput(closing));
+	assert.equal(probe.prompt_cache_key, teacherFirst.prompt_cache_key);
+	assert.deepEqual(withoutInput(teacherFirst), withoutInput(probe));
 	assert.deepEqual(withoutInput(teacherSecond), withoutInput(teacherFirst));
 	assert.equal(teacherFirst.tools, undefined, "tools ride the input, so the prefix is the input");
 
 	// THE PROPERTY: the teacher's first request starts with the prober's last
 	// request, item for item; the teacher's next run extends its first.
-	assert.deepEqual(teacherFirst.input.slice(0, closing.input.length), closing.input);
+	assert.deepEqual(teacherFirst.input.slice(0, probe.input.length), probe.input);
 	assert.deepEqual(teacherSecond.input.slice(0, teacherFirst.input.length), teacherFirst.input);
-	assert.equal(JSON.stringify(teacherFirst.input).startsWith(JSON.stringify(closing.input).slice(0, -1)), true, "byte prefix of the serialized input");
+	assert.equal(JSON.stringify(teacherFirst.input).startsWith(JSON.stringify(probe.input).slice(0, -1)), true, "byte prefix of the serialized input");
 
-	// After the prefix: the tool update, then the teacher's FULL instructions.
-	const handoff = teacherFirst.input.slice(closing.input.length);
+	// After the prefix: probe_done call + output, then the tool update and the teacher's FULL instructions.
+	const handoff = teacherFirst.input.slice(probe.input.length);
 	const added = handoff.find((item: any) => item.type === "additional_tools");
 	assert(added, "the teacher's tools are declared at the handoff");
 	for (const name of ["quiz", "plan_init"]) assert(toolNames(added).includes(name), `teacher tool ${name}`);
@@ -171,13 +169,12 @@ test("ON: the teacher keeps the prober's request prefix and gets its own instruc
 	assert(update.content.includes(`${HANDOFF_UPDATE_TEXT}\n\n${teacherInstructions}`), "the teacher's full instructions, verbatim");
 	assert.match(update.content, /no longer available[\s\S]*- probe_done/, "the prober-only tools are withdrawn");
 	assert(handoff.indexOf(added) < handoff.indexOf(update));
-	// The update sits at the handoff point: after probe_done's result, before the closing sentence.
+	// The update sits at the handoff point: right after probe_done's result, followed by the handoff wake.
 	const outputs = teacherFirst.input.flatMap((item: any, index: number) => item.type === "function_call_output" ? [index] : []);
-	assert.equal(teacherFirst.input[closing.input.length - 1].type, "function_call_output");
-	assert.equal(outputs.at(-1), closing.input.length - 1);
+	assert.equal(teacherFirst.input[outputs.at(-1)!].type, "function_call_output");
+	assert(outputs.at(-1)! < teacherFirst.input.indexOf(added));
 	const after = handoff.slice(handoff.indexOf(update) + 1);
-	assert.equal(after[0].role, "assistant", "the prober's closing sentence follows the update");
-	assert.equal(after[1].role, "user", "then the handoff wake");
+	assert.equal(after[0].role, "user", "the handoff wake follows the update");
 
 	// Exactly one update, carried unchanged into every later teacher run.
 	const updates = (body: Body) => body.input.filter((item: any) => item.role === "developer" && String(item.content).startsWith(HANDOFF_UPDATE_TEXT));
@@ -192,14 +189,14 @@ test("OFF (and unset): today's teacher request — teacher instructions and tool
 	const unset = await lesson({});
 	const normalize = (run: { chatId: string; bodies: Body[] }) => JSON.parse(JSON.stringify(run.bodies).replaceAll(run.chatId, "CHAT"));
 	assert.deepEqual(normalize(off), normalize(unset), "explicit OFF is byte-identical to the default");
-	const [, closing, teacherFirst, teacherSecond] = off.bodies as [Body, Body, Body, Body];
+	const [probe, teacherFirst, teacherSecond] = off.bodies as [Body, Body, Body];
 	assert.equal(teacherFirst.input[0].type, "additional_tools");
 	assert(toolNames(teacherFirst.input[0]).includes("quiz"));
 	assert(!toolNames(teacherFirst.input[0]).includes("probe_done"));
 	assert.deepEqual(teacherFirst.input[1], { role: "developer", content: teacherInstructions });
 	assert(!JSON.stringify(teacherFirst).includes(HANDOFF_UPDATE_TEXT));
 	assert(!JSON.stringify(teacherFirst).includes(proberInstructions));
-	assert.notDeepEqual(teacherFirst.input[0], closing.input[0], "today: the teacher's prefix differs from the first item");
+	assert.notDeepEqual(teacherFirst.input[0], probe.input[0], "today: the teacher's prefix differs from the first item");
 	assert.deepEqual(teacherSecond.input.slice(0, teacherFirst.input.length), teacherFirst.input);
 });
 

@@ -184,7 +184,7 @@ function KeyTableRow({
 	expanded: boolean;
 	onToggle: () => void;
 	onSave: (value: string) => Promise<string | null>;
-	onDelete?: () => Promise<void>;
+	onDelete?: () => Promise<string | null>;
 	/** Folds the editor (owner, fix wave: the way OUT of a paste prompt
 	 *  must be visible — Cancel beside Save/Delete, not only Esc). */
 	onCancel: () => void;
@@ -229,6 +229,16 @@ function KeyTableRow({
 		const err = await onSave(value);
 		if (err) setError(err);
 		else setValue("");
+		setBusy(false);
+	}
+
+	async function remove() {
+		if (busy || !onDelete) return;
+		setBusy(true);
+		setError(null);
+		const err = await onDelete();
+		if (err) setError(err);
+		setConfirmDelete(false);
 		setBusy(false);
 	}
 
@@ -278,7 +288,7 @@ function KeyTableRow({
 					{status.present && status.source === "file" && onDelete && (
 						<button
 							type="button"
-							onClick={() => { if (confirmDelete) void onDelete(); else setConfirmDelete(true); }}
+							onClick={() => { if (confirmDelete) void remove(); else setConfirmDelete(true); }}
 							disabled={busy}
 							data-testid={`${testid}-delete`}
 							className={`shrink-0 text-xs underline-offset-2 hover:text-error hover:underline ${confirmDelete ? "text-error" : "text-muted-foreground/70"}`}
@@ -504,10 +514,11 @@ export function KeysSection({
 			method: "PUT",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ value }),
-		});
+		}).catch(() => null);
+		if (!res) return "Could not confirm save. Check your connection and try again.";
 		if (!res.ok) {
-			const body = (await res.json().catch(() => ({}))) as { error?: string };
-			return body.error ?? `Save failed (${res.status})`;
+			const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+			return typeof body?.error === "string" ? body.error : `Save failed (${res.status})`;
 		}
 		await reload();
 		// The cross-surface keys signal (zero-keys wave): the zero-keys pill,
@@ -517,12 +528,18 @@ export function KeysSection({
 		return null;
 	}
 
-	async function deleteKey(id: string): Promise<void> {
-		await fetch(`/api/keys/${id}`, { method: "DELETE" }).catch(() => undefined);
+	async function deleteKey(id: string): Promise<string | null> {
+		const res = await fetch(`/api/keys/${id}`, { method: "DELETE" }).catch(() => null);
+		if (!res) return "Could not confirm deletion. Check your connection and try again.";
+		if (!res.ok) {
+			const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+			return typeof body?.error === "string" ? body.error : `Delete failed (${res.status})`;
+		}
 		setOpenRow(null); // fold, as a save does: focus returns to the row
 		deleted.current = true;
 		await reload();
 		notifySettingsSaved("keys");
+		return null;
 	}
 
 	/** Forget the custom endpoint (config + key server-side), same rhythm as

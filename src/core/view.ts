@@ -348,6 +348,7 @@ export function foldViewMessage(state: ViewFoldState, ctx: ViewFoldContext, m: L
 					? { type: "reasoning", id, text: block.text, state: "done" }
 					: { type: "text", id, text: block.text, state: "done" });
 			} else if (block.type === "thinking") {
+				if (!streamingMessage && block.thinking.trim().length === 0) continue;
 				// A provider can split one response into many reasoning items,
 				// including encrypted items with no display text. They are one
 				// thinking phase, not separate model requests. Native history

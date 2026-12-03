@@ -13,7 +13,7 @@ export function captureFocus(): ((preventScroll: boolean) => boolean) | null {
 	const start = field?.selectionStart ?? null;
 	const end = field?.selectionEnd ?? null;
 	const editable = !field && el.isContentEditable === true;
-	const live = editable ? document.getSelection() : null;
+	const live = editable ? document.getSelection?.() ?? null : null;
 	const range = live?.rangeCount && el.contains(live.getRangeAt(0).startContainer) ? live.getRangeAt(0).cloneRange() : null;
 	return (preventScroll) => {
 		if (!el.isConnected) return false;
@@ -25,7 +25,7 @@ export function captureFocus(): ((preventScroll: boolean) => boolean) | null {
 		if (field && start !== null && end !== null) {
 			try { field.setSelectionRange(start, end); } catch { /* not a text-type input */ }
 		}
-		const selection = editable ? document.getSelection() : null;
+		const selection = editable ? document.getSelection?.() ?? null : null;
 		if (!selection) return true;
 		if (range && el.contains(range.startContainer) && el.contains(range.endContainer)) {
 			selection.removeAllRanges();
@@ -62,7 +62,7 @@ export function focusComposer(): void {
 	const el = TYPING_TARGETS.map((target) => document.querySelector<HTMLElement>(target))
 		.find((field) => field && (field.checkVisibility?.({ visibilityProperty: true }) ?? true));
 	if (!el) return;
-	const selection = el.isContentEditable ? document.getSelection() : null;
+	const selection = el.isContentEditable ? document.getSelection?.() ?? null : null;
 	const inside = !!selection?.rangeCount && el.contains(selection.getRangeAt(0).startContainer);
 	el.focus();
 	if (selection && !inside) {
