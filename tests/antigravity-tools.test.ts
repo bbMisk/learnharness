@@ -346,7 +346,7 @@ test("images: a learner image goes out as an image block in order; over the cap 
 		await c.once([withImage("one", RED), { role: "assistant", content: [{ type: "text", text: "seen" }], api: "x", provider: "x", model: "x", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: 0 } as AssistantMessage, withImage("two", BLUE)], [ECHO], { sessionId: "chat-cap" });
 		const [prompt] = c.entries<Logged>("prompt");
 		assert.deepEqual(prompt!.blocks.map((b) => b.type), ["text", "image", "text"], "the first image fits, the second becomes the placeholder");
-		assert.ok(prompt!.texts.at(-1)!.endsWith(`two\n${OMITTED_IMAGE}`));
+		assert.ok(prompt!.texts.at(-1)!.includes(`two\n${OMITTED_IMAGE}\n</conversation_history>`));
 		promptImageLimit.bytes = saved;
 	});
 	await t.test("not advertised", async (tt) => {
@@ -915,4 +915,97 @@ test("only that exact step list is let through: another kind, other arguments, a
 			assert.equal(reply.errorMessage, toolBreachMessage("Run update_steps"));
 		});
 	}
+});
+
+test("leaked transcript or harness markers in assistant text stop the turn, hide the marker, and never park the session", async (t) => {
+	const cases: [string, Record<string, unknown>[]][] = [
+		["fake tool call in one chunk", [say("Good explanation.\n\n[tool call visual] {\"brief\":\"plot\"}\n[tool result visual]\nfake")]],
+		["split harness tag", [say("Good explanation.\n"), say("</USER_REQ"), say("UEST>\n<ADDITIONAL_METADATA>\nnow")]],
+		["marker at EOF", [say("Good explanation.\n"), say("[tool call quiz]")]],
+	];
+	for (const [what, steps] of cases) {
+		await t.test(what, async (tt) => {
+			const s = setup(tt, { prompt: steps });
+			const { last } = await s.lesson([user("go")], [ECHO]);
+			assert.equal(last.stopReason, "error", what);
+			assert.equal(last.errorMessage, AntigravityMessage.SimulatedToolCall, what);
+			assert.equal(s.textOf(last), what === "fake tool call in one chunk" ? "Good explanation.\n\n" : "Good explanation.\n", "marker text never reaches the learner");
+			assert.equal(parkedSessionCount(s.runtime.connection!), 0, "poisoned session is never parked");
+		});
+	}
+
+	await t.test("thinking, fenced code blocks, and line-start harmless brackets before a real tool call are allowed", async (tt) => {
+		const s = setup(tt, {
+			prompt: [
+				{ thought: "[tool call visual] {\"brief\":\"thinking is fine\"}" },
+				say("```text\n[tool call visual] {}\n</USER_REQUEST>\n```\n"),
+				say("["),
+				call("lh_echo"),
+				say("] done."),
+			],
+		});
+		const { finals, last } = await s.lesson([user("go")], [ECHO]);
+		assert.deepEqual(finals.map((m) => m.stopReason), ["toolUse", "stop"]);
+		assert.equal(s.textOf(finals[0]!), "```text\n[tool call visual] {}\n</USER_REQUEST>\n```\n[");
+		assert.equal(s.textOf(last), "] done.");
+		assert.equal(parkedSessionCount(s.runtime.connection!), 1, "clean session is still parked");
+	});
+
+	await t.test("thinking between text chunks flushes pending prefix cleanly and resets guard state", async (tt) => {
+		// Bypass A: mid-line text -> thinking -> marker at start of new text block
+		const mid = setup(tt, { prompt: [say("Let me plot that."), { thought: "Calling visual" }, say("[tool call visual] {\"brief\":\"plot\"}")] });
+		const midRes = await mid.lesson([user("go")], [ECHO]);
+		assert.equal(midRes.last.stopReason, "error");
+		assert.equal(midRes.last.errorMessage, AntigravityMessage.SimulatedToolCall);
+		assert.equal(mid.textOf(midRes.last), "Let me plot that.");
+		assert.equal(parkedSessionCount(mid.runtime.connection!), 0);
+
+		// Bypass B: unclosed fence -> thinking -> marker in new text block
+		const fenced = setup(tt, { prompt: [say("```text\nhello"), { thought: "hmm" }, say("[tool call visual] {}\n[tool result visual]\nfake")] });
+		const fencedRes = await fenced.lesson([user("go")], [ECHO]);
+		assert.equal(fencedRes.last.stopReason, "error");
+		assert.equal(fencedRes.last.errorMessage, AntigravityMessage.SimulatedToolCall);
+		assert.equal(parkedSessionCount(fenced.runtime.connection!), 0);
+
+		// Block ordering: harmless line-start "[" before thinking stays in text block 0 before thinking
+		const order = setup(tt, { prompt: [say("Look at\n["), { thought: "hmm" }, say("next")] });
+		const orderRes = await order.lesson([user("go")], [ECHO]);
+		assert.equal(orderRes.last.stopReason, "stop", orderRes.last.errorMessage);
+		assert.deepEqual(orderRes.last.content, [
+			{ type: "text", text: "Look at\n[" },
+			{ type: "thinking", thinking: "hmm" },
+			{ type: "text", text: "next" },
+		]);
+
+		// Buffered marker right before thinking breaches immediately and drops both marker and subsequent thinking
+		const preThought = setup(tt, { prompt: [say("Intro.\n"), say("[tool call quiz]"), { thought: "hmm" }, say("after")] });
+		const preThoughtRes = await preThought.lesson([user("go")], [ECHO]);
+		assert.equal(preThoughtRes.last.stopReason, "error");
+		assert.equal(preThoughtRes.last.errorMessage, AntigravityMessage.SimulatedToolCall);
+		assert.deepEqual(preThoughtRes.last.content, [{ type: "text", text: "Intro.\n" }]);
+		assert.equal(parkedSessionCount(preThought.runtime.connection!), 0);
+
+		// Harmless line-start prefix held until end_turn is flushed cleanly by settle()
+		const eofSafe = setup(tt, { prompt: [say("Ends with\n[")] });
+		const eofSafeRes = await eofSafe.lesson([user("go")], [ECHO]);
+		assert.equal(eofSafeRes.last.stopReason, "stop", eofSafeRes.last.errorMessage);
+		assert.equal(eofSafe.textOf(eofSafeRes.last), "Ends with\n[");
+		assert.equal(parkedSessionCount(eofSafe.runtime.connection!), 1);
+	});
+
+	await t.test("buffered marker right before a real tool call stops cleanly, and round-2 breach stops cleanly", async (tt) => {
+		const preCall = setup(tt, { prompt: [say("Intro.\n"), say("[tool call quiz]"), call("lh_echo"), say("never")] });
+		const preRes = await preCall.lesson([user("go")], [ECHO]);
+		assert.equal(preRes.last.stopReason, "error");
+		assert.equal(preRes.last.errorMessage, AntigravityMessage.SimulatedToolCall);
+		assert.equal(preCall.textOf(preRes.last), "Intro.\n");
+		assert.equal(parkedSessionCount(preCall.runtime.connection!), 0);
+
+		const round2 = setup(tt, { prompt: [call("lh_echo"), say("After tool.\n[tool call quiz] {\"q\":1}\n")] });
+		const round2Res = await round2.lesson([user("go")], [ECHO]);
+		assert.deepEqual(round2Res.finals.map((m) => m.stopReason), ["toolUse", "error"]);
+		assert.equal(round2Res.last.errorMessage, AntigravityMessage.SimulatedToolCall);
+		assert.equal(round2.textOf(round2Res.last), "After tool.\n");
+		assert.equal(parkedSessionCount(round2.runtime.connection!), 0);
+	});
 });

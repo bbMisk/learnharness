@@ -17,7 +17,7 @@ import { antigravityTimeouts, describeAgentError, isValueRefusal, rejectOnce, ty
 import { AgentSession, openRawSession, registryOf, saysSomething, setSessionOption, type SessionPark } from "./session.ts";
 import type { PiStreamAdapter } from "./stream.ts";
 import { agentToolName, type EndpointHooks, type HeldCall, type SessionEndpoint } from "./tool-bridge.ts";
-import { fingerprintHash, firstMessageHash, replayAssistant, reuseTailParts, toAntigravityInput, toPromptBlocks, type AntigravityInput, type Part, type PromptBlock, type SeenFingerprint } from "./transcript.ts";
+import { fingerprintHash, firstMessageHash, replayableMessages, replayAssistant, ReplyMarkerGuard, reuseTailParts, toAntigravityInput, toPromptBlocks, type AntigravityInput, type Part, type PromptBlock, type SeenFingerprint } from "./transcript.ts";
 import { antigravityReuseOn, antigravityToolsOn } from "../../core/fork-config.ts";
 import { offerWorkerContinuation } from "../worker-request-admission.ts";
 
@@ -93,6 +93,8 @@ export class PromptRun {
 	/** The context size (usage_update.used) the agent last reported: in the attached stream, and in the whole prompt. */
 	private streamUsed: number | undefined;
 	private promptUsed: number | undefined;
+	/** Detects leaked replay/harness markers at line start in assistant text chunks. */
+	private readonly replyGuard = new ReplyMarkerGuard();
 
 	constructor(
 		private readonly connection: AgentConnection,
@@ -392,7 +394,16 @@ export class PromptRun {
 				this.touch();
 				this.replyBytes += Buffer.byteLength(text);
 				if (this.replyBytes > antigravityLimits.replyBytes) { this.stopReply(AntigravityMessage.TooLong); return; }
-				this.turn.delta(update.sessionUpdate === "agent_message_chunk" ? "text" : "thinking", text);
+				if (update.sessionUpdate === "agent_message_chunk") {
+					const checked = this.replyGuard.push(text);
+					if (checked.safe) this.turn.delta("text", checked.safe);
+					if (checked.breach) { this.stopReply(AntigravityMessage.SimulatedToolCall); return; }
+				} else {
+					const flushed = this.replyGuard.flush();
+					if (flushed.safe) this.turn.delta("text", flushed.safe);
+					if (flushed.breach) { this.stopReply(AntigravityMessage.SimulatedToolCall); return; }
+					this.turn.delta("thinking", text);
+				}
 				return;
 			}
 			case "tool_call":
@@ -520,6 +531,12 @@ export class PromptRun {
 			this.refuseCall();
 			return false;
 		}
+		const flushed = this.replyGuard.flush();
+		if (flushed.safe) this.turn.delta("text", flushed.safe);
+		if (flushed.breach) {
+			this.stopReply(AntigravityMessage.SimulatedToolCall);
+			return false;
+		}
 		clearTimeout(this.inactivity);
 		this.toolRounds++;
 		// This stream's message carries only the context size it saw: never a sum over model rounds.
@@ -565,7 +582,7 @@ export class PromptRun {
 		const waiting = this.waiting;
 		if (!waiting || this.done || !this.connection.alive) { this.expire(); return false; }
 		const input = admitted ?? toAntigravityInput(messages, plan.tools);
-		const conversation = messages.filter((message) => message.role !== "system");
+		const conversation = replayableMessages(messages);
 		const assistant = conversation[waiting.seen.messages - 1];
 		const [result, ...after] = conversation.slice(waiting.seen.messages);
 		const ids = assistant?.role === "assistant" ? assistant.content.flatMap((block) => (block.type === "toolCall" ? [block.id] : [])) : [];
@@ -589,6 +606,7 @@ export class PromptRun {
 		this.model = model;
 		this.input = input;
 		this.streamUsed = undefined;
+		this.replyGuard.reset();
 		this.touch();
 		const extra = after.flatMap((message) => (message.role !== "user" ? [] : typeof message.content === "string" ? [{ type: "text" as const, text: message.content }] : message.content));
 		endpoint.resolve(waiting.call.id, extra.length ? { ...result, content: [...result.content, ...extra] } : result);
@@ -683,8 +701,14 @@ export class PromptRun {
 		else this.turn.setUsage(result.usage);
 		const reason = result.stopReason;
 		switch (reason) {
-			case "end_turn": this.turn.finish("stop"); return;
-			case "max_tokens": this.turn.finish("length"); return;
+			case "end_turn":
+			case "max_tokens": {
+				const flushed = this.replyGuard.flush();
+				if (flushed.safe) this.turn.delta("text", flushed.safe);
+				if (flushed.breach) { this.turn.fail(AntigravityMessage.SimulatedToolCall); return; }
+				this.turn.finish(reason === "end_turn" ? "stop" : "length");
+				return;
+			}
 			case "cancelled": this.turn.fail(AntigravityMessage.Aborted, "aborted"); return;
 			case "refusal": this.turn.fail(AntigravityMessage.Refusal); return;
 			default:
