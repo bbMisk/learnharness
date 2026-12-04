@@ -180,7 +180,13 @@ test("available: models from the saved list, picker accepts them, a lesson turn 
 	assert.deepEqual(h.methods().filter((m) => m !== "session/close"), ["initialize", "session/new", "session/prompt"], "mode already \"default\", model already the requested one");
 	const prompt = h.received().find((m) => m.method === "session/prompt")!.params as { prompt: { text: string }[] };
 	assert.match(prompt.prompt.at(-1)!.text, /Teach me fractions/);
-	assert(!JSON.stringify(prompt).includes("send_to_user"), "no tool channel is offered");
+	const sessionNew = h.received().find((m) => m.method === "session/new")!.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } };
+	const systemAppend = sessionNew._meta?.antigravity?.systemPrompt?.append ?? "";
+	if (process.env.LH_ANTIGRAVITY_TOOLS === "0") {
+		assert(!systemAppend.includes("send_to_user"), "no tool channel is offered when tools are off");
+	} else {
+		assert(systemAppend.includes("send_to_user"), "teacher routes prose through send_to_user when tools are on");
+	}
 
 	// Helpers switch off: the helper doors still refuse while the lesson door is open. On: available means present, like Claude Code.
 	await withHelpers(false, () => assert.equal(providerKeyPresent("antigravity"), false));
@@ -255,7 +261,14 @@ test("helpers switch off (LH_ANTIGRAVITY_HELPERS=0): denied doors refuse before 
 
 	// A continue with no learner cause never reaches a turn.
 	assert.equal(antigravityTurnRefusal("continue", [])?.status, 403, "a continue with no learner cause is refused");
-	assert.equal(needsSendToUser({ provider: "antigravity", id: "claude-sonnet-4-5" }), false);
+	await withTools(false, () => {
+		assert.equal(needsSendToUser({ provider: "antigravity", id: "claude-sonnet-4-5" }), false);
+		assert.equal(needsSendToUser({ provider: "antigravity@acct", id: "gemini-4-neon" }), false);
+	});
+	await withTools(true, () => {
+		assert.equal(needsSendToUser({ provider: "antigravity", id: "claude-sonnet-4-5" }), true);
+		assert.equal(needsSendToUser({ provider: "antigravity@acct", id: "gemini-4-neon" }), true);
+	});
 	assert.equal(launches, before, "no spawn");
 });
 

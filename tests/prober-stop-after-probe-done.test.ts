@@ -47,7 +47,7 @@ after(() => {
 
 const { createPracticeAgent, createProberAgent, createTeacherAgent } = await import("../src/agent/teacher-agent.ts");
 const { probeDoneTool } = await import("../src/agent/tools/probe.ts");
-const { SEND_TO_USER_TOOL, hasProbeDone, hasUnresolvedQuestion, endsInDismissal } = await import("../src/core/native-messages.ts");
+const { SEND_TO_USER_TOOL, hasProbeDone, hasUnresolvedQuestion, endsInDismissal, needsContinuation } = await import("../src/core/native-messages.ts");
 const { HANDOFF_TEXT } = await import("../src/core/contracts.ts");
 const { dismissAppends } = await import("../src/core/input-events.ts");
 const { dismissedAnswer } = await import("../src/core/question-core.ts");
@@ -450,5 +450,40 @@ describe("issue #461: prober stops cleanly after probe_done", () => {
 			await practice.prompt("Give me a problem.");
 			assert.equal(faux.state.callCount, 2);
 		}
+	});
+
+	it("needsContinuation returns false on clean probe_done so client continue does not race probe-handoff, and true on refused/errored probe_done", () => {
+		const call = fauxToolCall("probe_done", { assessment: ASSESSMENT }, { id: "pd-cont" });
+		const owner = { ...fauxAssistantMessage([call], { stopReason: "toolUse" }), id: "m-owner" } as unknown as LhMessage;
+		const cleanResult = {
+			id: "m-clean", role: "toolResult", toolCallId: "pd-cont", toolName: "probe_done",
+			content: [{ type: "text", text: "Assessment recorded." }], details: { ok: true }, isError: false, timestamp: 1,
+		} as unknown as LhMessage;
+		assert.equal(needsContinuation([owner, cleanResult]), false, "clean probe_done must not trigger client continue");
+
+		const mixedOwner = {
+			...fauxAssistantMessage([
+				fauxToolCall(SEND_TO_USER_TOOL, { message: "Handing off." }, { id: "su-cont" }),
+				call,
+			], { stopReason: "toolUse" }),
+			id: "m-mixed",
+		} as unknown as LhMessage;
+		const sendResult = {
+			id: "m-su", role: "toolResult", toolCallId: "su-cont", toolName: SEND_TO_USER_TOOL,
+			content: [{ type: "text", text: "Message received for display." }], details: null, isError: false, timestamp: 1,
+		} as unknown as LhMessage;
+		assert.equal(needsContinuation([mixedOwner, sendResult, cleanResult]), false, "mixed batch with clean probe_done must not trigger client continue");
+
+		const refusedResult = {
+			id: "m-refused", role: "toolResult", toolCallId: "pd-cont", toolName: "probe_done",
+			content: [{ type: "text", text: "Question still open." }], details: { ok: false, error: "Question still open." }, isError: false, timestamp: 1,
+		} as unknown as LhMessage;
+		assert.equal(needsContinuation([owner, refusedResult]), true, "refused probe_done still owes continuation");
+
+		const erroredResult = {
+			id: "m-err", role: "toolResult", toolCallId: "pd-cont", toolName: "probe_done",
+			content: [{ type: "text", text: "Invalid assessment." }], details: undefined, isError: true, timestamp: 1,
+		} as unknown as LhMessage;
+		assert.equal(needsContinuation([owner, erroredResult]), true, "errored probe_done still owes continuation");
 	});
 });

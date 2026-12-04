@@ -59,13 +59,13 @@ export function breachMessage(what: string): string {
 }
 
 /** Prepended to the system text of a turn with LearnHarness tools (in place of TEXT_ONLY_NOTE). */
-export const TOOLS_NOTE = "LearnHarness's tools are the MCP tools you have been given: their names start with mcp_ and end with _<plain tool name>. When the instructions mention a tool by its plain name, call the MCP tool whose name ends with that name. Use no other tools: do not read or write files, run commands, browse or search with built-in tools. Lines such as \"[tool call …]\" in the conversation are a record of past calls; to use a tool, make a real tool call, never write such a line.";
+export const TOOLS_NOTE = "LearnHarness's tools are the MCP tools you have been given: their names start with mcp_ and end with _<plain tool name>. When the instructions mention a tool by its plain name, call the MCP tool whose name ends with that name. Use no other tools: do not read or write files, run commands, browse or search with built-in tools. Lines such as \"[tool call …]\" in the conversation are a record of past calls; to use a tool, make a real tool call, never write such a line. When your instructions require a tool call for the current step (such as delivering prose or posing a question), invoke the matching MCP tool before ending your turn rather than stopping after plain text.";
 
 /** Prepended to the system text of every turn without tools. */
 export const TEXT_ONLY_NOTE = "This session is text-only. No tools are available: do not call tools or run commands; answer in plain text and Markdown.";
 
 /** Appended after `<conversation_history>` on a fresh multi-message replay when LearnHarness tools are attached. */
-export const REPLAY_TOOLS_CUE = "Continue from the latest turn above, following your system instructions. Do not repeat transcript labels or simulate tool calls or tool results in text — invoke the real MCP tools instead.";
+export const REPLAY_TOOLS_CUE = "Continue from the latest turn above, following your system instructions. Do not repeat transcript labels or simulate tool calls or tool results in text — invoke the real MCP tools and complete every required tool call for this step before ending your turn.";
 
 /** Appended after `<conversation_history>` on a fresh multi-message replay in text-only mode. */
 export const REPLAY_TEXT_CUE = "Continue from the latest turn above, following your system instructions; do not write transcript labels.";
