@@ -2,13 +2,14 @@ import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { SEND_TO_USER_TOOL } from "../../core/native-messages.ts";
 import { isAntigravityProvider, isClaudeCodeProvider } from "../../core/model-picker-config.ts"; // FORK
+import { antigravityToolsOn } from "../../core/fork-config.ts"; // FORK
 import { serverExecute } from "../tool-execute.ts";
 
 /** Claude models get the output tool (their plain text may be summarized
  *  into thinking). Matches Claude across providers (including OpenRouter),
  *  not the API transport. The side-question agent uses this directly. */
 export function needsSendToUser(model: { provider: string; id: string }): boolean {
-	if (isAntigravityProvider(model.provider)) return false; // FORK: text-only, no tools, even for a Claude model id (docs/antigravity.md)
+	if (isAntigravityProvider(model.provider)) return antigravityToolsOn(); // FORK: route Antigravity prose through send_to_user when tools are on so turns stay in tool-calling mode
 	return isClaudeCodeProvider(model.provider) || model.id.toLowerCase().includes("claude");
 }
 

@@ -1108,6 +1108,13 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
+	// PROBE HANDOFF (FORK fix for upstream #1021): a clean probe_done ends the
+	// prober turn deliberately and queues the server-side probe-handoff steer;
+	// the client must not race it with { type: "continue" }.
+	const concludedProbe = results.some(
+		(m) => !m.isError && m.toolName === "probe_done" && (m.details as { ok?: unknown } | null | undefined)?.ok !== false,
+	);
+	if (concludedProbe) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",

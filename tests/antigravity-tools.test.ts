@@ -1009,3 +1009,47 @@ test("leaked transcript or harness markers in assistant text stop the turn, hide
 		assert.equal(parkedSessionCount(round2.runtime.connection!), 0);
 	});
 });
+
+test("send_to_user + quiz sequential rounds stay on one prompt, and send_to_user + empty stop parks and reuses the session", async (t) => {
+	const sendToUser: Tool = { name: "send_to_user", description: "Deliver prose.", parameters: { type: "object", properties: { message: { type: "string" } }, required: ["message"] } as Tool["parameters"] };
+	const quiz: Tool = { name: "quiz", description: "Ask a quiz.", parameters: { type: "object", properties: { question: { type: "string" } }, required: ["question"] } as Tool["parameters"] };
+
+	await t.test("send_to_user followed by quiz runs in one ACP prompt", async (tt) => {
+		const s = setup(tt, {
+			prompt: [
+				call("send_to_user", { arguments: { message: "Maker posts; taker crosses." } }),
+				call("quiz", { arguments: { question: "Who is the taker?" } }),
+			],
+		});
+		const exec: Exec = async (c) => ({
+			content: [{ type: "text", text: c.name === "send_to_user" ? "Message received for display." : "Answer: trader." }],
+		});
+		const { finals } = await s.lesson([user("teach me")], [sendToUser, quiz], exec, { maxRounds: 2 });
+		assert.deepEqual(finals.map((m) => m.stopReason), ["toolUse", "toolUse"]);
+		assert.deepEqual(finals.map((m) => m.content.find((b) => b.type === "toolCall")?.name), ["send_to_user", "quiz"]);
+		assert.equal(s.sent("session/new").length, 1, "one ACP session");
+		assert.equal(s.prompts().length, 1, "one ACP prompt across send_to_user -> quiz");
+	});
+
+	await t.test("send_to_user followed by empty end_turn parks and reuses on the next turn", async (tt) => {
+		const s = setup(tt, {
+			promptSeq: [
+				[call("send_to_user", { arguments: { message: "Here is the lesson plan." } })],
+				[call("send_to_user", { arguments: { message: "Starting step 1." } }), call("quiz", { arguments: { question: "Check 1?" } })],
+			],
+		});
+		const exec: Exec = async (c) => ({
+			content: [{ type: "text", text: c.name === "send_to_user" ? "Message received for display." : "Answer." }],
+		});
+		const turn1 = await s.lesson([user("plan it")], [sendToUser, quiz], exec);
+		assert.deepEqual(turn1.finals.map((m) => m.stopReason), ["toolUse", "stop"]);
+		assert.equal(turn1.last.content.length, 0, "empty final assistant message after send_to_user");
+		assert.equal(parkedSessionCount(s.runtime.connection!), 1, "session parked after send_to_user + empty stop");
+
+		const turn2 = await s.lesson([...turn1.messages, user("The plan looks good. Teach it.")], [sendToUser, quiz], exec, { maxRounds: 2 });
+		assert.deepEqual(turn2.finals.map((m) => m.stopReason), ["toolUse", "toolUse"]);
+		assert.equal(s.sent("session/new").length, 1, "parked session was reused without cold replay");
+		assert.equal(s.prompts().length, 2);
+		assert.deepEqual(s.prompts()[1]!.texts, ["The plan looks good. Teach it."]);
+	});
+});
