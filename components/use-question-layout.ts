@@ -125,7 +125,7 @@ export function useQuestionLayout({ cacheId, request, identity, live, parts, onL
 			};
 			const content = questionContentFingerprint(now);
 			const known = measured.get(key);
-			if (!staleRef.current && known && known.content === content) {
+			if (!staleRef.current && known?.content === content) {
 				// DECIDE: arithmetic over the saved measurements.
 				deferredRef.current = false;
 				next = solveMeasured(known.measure, request);
@@ -137,7 +137,7 @@ export function useQuestionLayout({ cacheId, request, identity, live, parts, onL
 				deferredRef.current = true;
 				const current = layoutRef.current;
 				if (known) next = solveMeasured(known.measure, request);
-				else if (current && current.kind === "columns" && current.width > request.available + 0.5) {
+				else if (current?.kind === "columns" && current.width > request.available + 0.5) {
 					next = { kind: "stacked", width: Math.max(request.base, Math.min(current.width, request.available)), binding: true };
 				} else return;
 			} else {

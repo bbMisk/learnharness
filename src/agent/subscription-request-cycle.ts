@@ -67,7 +67,7 @@ export class SubscriptionRequestCycle implements SubscriptionDispatchLifecycle {
  abort(): void { this.userAborted = true; }
  bindRelease(release: (event: AgentEvent) => void): () => void { this.release = release; return () => { this.release = undefined; }; }
  prepare(request: PrepareRequestContext): void {
-  const messages = request.context.messages as AgentMessage[];
+  const messages = request.context.messages;
   this.snapshot = [...messages]; this.automatic = new Set();
   let learner = false;
   for (const m of messages) {

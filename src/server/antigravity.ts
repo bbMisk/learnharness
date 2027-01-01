@@ -16,7 +16,7 @@ import type { TurnInput } from "../core/input-events.ts";
 import { reconstructRequestCause, type LhMessage } from "../core/native-messages.ts";
 import { PROVIDER_KEY_MISSING_CODE } from "../core/settings.ts";
 import { antigravityStore } from "../store/antigravity.ts";
-import { antigravityAvailable, antigravityEnabled, antigravityFollowUpsAllowed, antigravityInstalled, mergeModels } from "./antigravity-config.ts";
+import { antigravityEnabled, antigravityFollowUpsAllowed, antigravityInstalled, mergeModels } from "./antigravity-config.ts";
 import { antigravityProviderAvailable } from "./model-picker-config.ts"; // FORK
 import { initAuthEnv } from "./keys.ts";
 import { subscriptionRequestOrigin } from "./web-subscription-http.ts";

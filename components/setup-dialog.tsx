@@ -97,7 +97,7 @@ export function prefillFromSlots(
 	for (const slot of SLOT_ORDER) {
 		const pin = slots?.[slot];
 		const entry = pin?.model
-			? models.find((m) => m.provider === pin.model!.provider && m.id === pin.model!.id)
+			? models.find((m) => m.provider === pin.model.provider && m.id === pin.model.id)
 			: undefined;
 		if (pin?.model) pre[slot] = entry ?? pin.model;
 	}
@@ -444,7 +444,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 						body: JSON.stringify({ value: keyValue }),
 					}).catch(() => null);
 		setKeySaving(false);
-		if (!res || !res.ok) {
+		if (!res?.ok) {
 			const body = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
 			setKeyError(res ? (body?.error ?? `Save failed (${res.status})`) : "Save failed. Check your connection and try again.");
 			return;
@@ -463,7 +463,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 			const level = levels[slot];
 			models[slot] = {
 				// Advanced controls stay out of setup; never erase their saved choice.
-				...(catalog?.slots[slot]?.cacheRetention !== undefined ? { cacheRetention: catalog.slots[slot]!.cacheRetention } : {}),
+				...(catalog?.slots[slot]?.cacheRetention !== undefined ? { cacheRetention: catalog.slots[slot].cacheRetention } : {}),
 				model: { provider: picked[slot]!.provider, id: picked[slot]!.id },
 				...(level ? { thinkingLevel: level } : {}),
 			};
@@ -473,7 +473,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify(models),
 		}).catch(() => null);
-		if (!res || !res.ok) {
+		if (!res?.ok) {
 			setSaving(false);
 			setError(res ? `Save failed: ${(await res.json().catch(() => ({}))).error ?? res.status}` : "Save failed. Check your connection and try again.");
 			return;

@@ -123,7 +123,7 @@ function applyResult(part: LhViewPart, result: ToolResultMessage): void {
 		part.state = "output-error";
 		part.rawInput = part.input;
 		const text = result.content.find((c) => c.type === "text");
-		part.errorText = text && text.type === "text" ? text.text : "The tool call failed.";
+		part.errorText = text?.type === "text" ? text.text : "The tool call failed.";
 	} else {
 		part.state = "output-available";
 		part.output = result.details;
@@ -251,7 +251,7 @@ function findToolPart(state: ViewFoldState, result: LhMessage & ToolResultMessag
 			const part = parts[p]!;
 			if (!part.type.startsWith("tool-") || part.toolCallId !== result.toolCallId) continue;
 			if (part.pluginQuestion) {
-				const occurrence = { messageId: part.sourceMessageId!, contentIndex: part.sourceContentIndex!, toolCallId: part.toolCallId!, toolName: part.type.slice(5) };
+				const occurrence = { messageId: part.sourceMessageId!, contentIndex: part.sourceContentIndex!, toolCallId: part.toolCallId, toolName: part.type.slice(5) };
 				if (pluginQuestionResultMatches(result, occurrence, part.pluginQuestion) || (result.isError && part.pluginQuestion.status !== "posed")) return { i, p };
 				continue;
 			}
@@ -440,7 +440,7 @@ export function foldViewMessage(state: ViewFoldState, ctx: ViewFoldContext, m: L
 			}
 		}
 		const last = out[out.length - 1];
-		if (last && last.role === "assistant") {
+		if (last?.role === "assistant") {
 			// Same group: the step separator renders between the steps.
 			const step: LhViewPart = { type: "step-start", sourceMessageId: m.id };
 			if (state.owned) {
@@ -451,7 +451,6 @@ export function foldViewMessage(state: ViewFoldState, ctx: ViewFoldContext, m: L
 		} else {
 			pushRow(state, { id: m.id, role: "assistant", parts: [{ type: "step-start", sourceMessageId: m.id }, ...parts] });
 		}
-		return;
 	}
 }
 
@@ -653,14 +652,13 @@ function projectMarker(marker: LhMarkerMessage, state: ViewFoldState): void {
 			// No message of its own: splice into the preceding assistant
 			// group, IN FLOW after the last successful plan_init call.
 			const group = state.out[state.out.length - 1];
-			if (!group || group.role !== "assistant") return;
+			if (group?.role !== "assistant") return;
 			const idx = lastSuccessfulPlanInit(group.parts);
 			if (idx === -1) return;
 			const { block } = marker.details as { planCallId: string; block: PlanBlockData };
 			const part: LhViewPart = { type: "data-plan-block", id: marker.id, data: block };
 			state.owned?.add(part);
 			ownRow(state, state.out.length - 1).parts.splice(idx + 1, 0, part);
-			return;
 		}
 	}
 }

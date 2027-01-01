@@ -35,7 +35,7 @@ export function isNarrationBlock(block: { type: string; thinkingSignature?: stri
 
 export function questionLacksDeliveredProse(message: AssistantMessage, toolName: string, delivered = false): boolean {
 	if (!(QUESTION_TOOLS as readonly string[]).includes(toolName)) return false;
-	if (!message.content.some(isNarrationBlock as (b: AssistantMessage["content"][number]) => boolean)) return false;
+	if (!message.content.some(isNarrationBlock)) return false;
 	return !delivered && !message.content.some((b) => b.type === "text" && b.text.trim().length > 0);
 }
 

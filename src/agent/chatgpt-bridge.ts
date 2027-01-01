@@ -22,7 +22,7 @@ const validStamp = (s: Stamp) => s && [s.epoch, s.authorityRevision, s.revision]
  * transport: require the same launch markers set by Electron startServer.
  * These identify the transport, not a substitute for admission/lease checks. */
 function desktopIPCConnected(): boolean {
- return process.env.LH_DESKTOP_SERVER === "1" && (process.env.LH_DESKTOP_API_SECRET?.length ?? 0) >= 64 && typeof process.send === "function" && process.connected === true;
+ return process.env.LH_DESKTOP_SERVER === "1" && (process.env.LH_DESKTOP_API_SECRET?.length ?? 0) >= 64 && typeof process.send === "function" && process.connected;
 }
 function runtimeConnected(): boolean { return desktopIPCConnected() || webSubscriptionsEnabled(); }
 function bridge(): BridgeState {
@@ -91,7 +91,7 @@ export function chatGPTConnectedForProvider(provider: string): boolean {
  if (!accountId) return provider === "chatgpt" && chatGPTConnected();
  return chatGPTConnectedAccounts().some((a) => a.id === accountId);
 }
-export function chatGPTBackgroundAllowed(): boolean { const s = chatGPTStatus(); return chatGPTConnected() && s.allowBackgroundUse === true; }
+export function chatGPTBackgroundAllowed(): boolean { const s = chatGPTStatus(); return chatGPTConnected() && s.allowBackgroundUse; }
 export function onChatGPTChange(listener: () => void): () => void { bridge().listeners.add(listener); return () => { bridge().listeners.delete(listener); }; }
 export function chatGPTModels(): Model<"openai-responses">[] { return bridge().models; }
 /** FORK: when >=2 ChatGPT accounts are connected, expose each under chatgpt@<accountId>; single account keeps "chatgpt". */

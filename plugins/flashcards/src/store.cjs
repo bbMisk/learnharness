@@ -12,7 +12,7 @@ function atomicWrite(file, content) {
     fs.renameSync(temporary, file);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
-    try { fs.unlinkSync(temporary); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    fs.rmSync(temporary, { force: true });
   }
 }
 // Keep retry receipts separate from card text so deletion can be physical.
@@ -55,7 +55,7 @@ function openStore(directory) {
   let state;
   try { state = JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch (error) {
-    if (error.code !== 'ENOENT') throw new Error(`Could not read Flashcards data: ${error.message}`);
+    if (error.code !== 'ENOENT') throw new Error(`Could not read Flashcards data: ${error.message}`, { cause: error });
     state = { version: 1, revision: 0, settings: defaults(), decks: [], propositions: {}, reviews: [], batches: [] };
   }
   if (state.version !== 1 || !Number.isSafeInteger(state.revision) || !Array.isArray(state.decks) || !Array.isArray(state.reviews) || !Array.isArray(state.batches) || !state.propositions || !state.settings) throw new Error('Unsupported or invalid Flashcards data. No data was changed.');

@@ -129,7 +129,7 @@ export function KeyboardSection() {
 				const next = nextOverrides(current, rebinding, binding);
 				if (!isPluginShortcutBinding(binding)) { setRebindError("Use a Mod/Alt chord or function key. Escape, Tab and Enter are reserved."); return; }
 				const row = resolvePluginShortcuts(candidates, next, coreShortcutBindings(next)).find(row => row.id === rebinding);
-				if (!row || row.status !== "active") { setRebindError(row?.reason ?? "This plugin action is no longer available."); return; }
+				if (row?.status !== "active") { setRebindError(row?.reason ?? "This plugin action is no longer available."); return; }
 				setRebindError(null);
 				saveOverrides(next);
 				setRebinding(null);

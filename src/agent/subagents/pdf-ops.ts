@@ -156,7 +156,7 @@ export async function pdfInfo(filePath: string): Promise<PdfInfo> {
 	for (let i = 1; i <= doc.numPages; i++) {
 		const page = await doc.getPage(i);
 		const content = await page.getTextContent();
-		const text = itemsToText(content.items as unknown[]);
+		const text = itemsToText(content.items);
 		// count page images: paintImageXObject ops in the operator list
 		const ops = await page.getOperatorList();
 		let imageCount = 0;
@@ -226,12 +226,11 @@ export function createPdfConverter(loadTask: PdfTaskLoader = loadBytes) {
 				: { kind: "converted", pages: await documentToMarkdown(opened.doc, undefined, signal) };
 		} catch (error) {
 			failure = error;
-		} finally {
-			try {
-				await opened?.task.destroy();
-			} catch (error) {
-				if (!signal?.aborted && !isAbortError(failure)) throw error;
-			}
+		}
+		try {
+			await opened?.task.destroy();
+		} catch (error) {
+			if (!signal?.aborted && !isAbortError(failure)) throw error;
 		}
 		// Also observe aborts arriving during final teardown. Never disguise
 		// cancellation as a corrupt PDF, even when destroy rejects on abort.
@@ -289,7 +288,7 @@ export async function pdfSearch(
 		try {
 			pattern = new RegExp(query, "i");
 		} catch (err) {
-			throw new Error(`Invalid regex: ${(err as Error).message}`);
+			throw new Error(`Invalid regex: ${(err as Error).message}`, { cause: err });
 		}
 	}
 	const hits: PdfSearchHit[] = [];

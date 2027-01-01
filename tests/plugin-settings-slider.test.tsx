@@ -97,6 +97,7 @@ for (const outcome of ["resolve", "reject"] as const) {
 			values.push(value);
 			if (values.length === 1) return save.promise.then(() => { acknowledge(value); });
 			acknowledge(value);
+			return undefined;
 		}, async f => {
 			await f.change(52);
 			assert.equal(f.input.disabled, true);

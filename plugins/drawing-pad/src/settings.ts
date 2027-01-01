@@ -17,7 +17,7 @@ export function parseImageScale(value: unknown): number {
 export function parseImageScaleChange(value: unknown): number {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
     Object.keys(value).length !== 1 || !("imageScale" in value)) throw new Error("Expected an imageScale setting.");
-  return parseImageScale((value as { imageScale: unknown }).imageScale);
+  return parseImageScale((value).imageScale);
 }
 
 export function colorError(value: unknown): string | undefined {

@@ -40,9 +40,8 @@ import { searchProvider } from "./search.ts";
 import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblemSubmissionImageChannels, submissionImagePolicyKey } from "./submission-images.ts";
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
 import { providerKeyPresent } from "./keys.ts";
-import { ANTIGRAVITY_PROVIDER, antigravityTurnRefusal } from "./antigravity.ts"; // FORK
+import { antigravityTurnRefusal } from "./antigravity.ts"; // FORK
 import { isAntigravityProvider, isChatGPTProvider, isClaudeCodeProvider } from "../core/model-picker-config.ts"; // FORK
-import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
 import {
 	extractionEnabled,
 	graphToolsEnabled,
@@ -398,6 +397,7 @@ export async function handleChatInput(
 			case "plugin-question-answer":
 				input = { ...input, images: await prepareSubmissionImageChannels(input.images, conversationEngine) };
 				break;
+			default: // Every other input carries no learner images.
 		}
 	} catch (err) {
 		if (err instanceof ChatInputError) return Response.json({ error: err.message }, { status: 400 });

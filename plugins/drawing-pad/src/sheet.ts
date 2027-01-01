@@ -164,7 +164,7 @@ export function mountSheet(container: HTMLElement, ctx: PluginFrontendContext, s
     }
     // paintStrokes leaves this transform set for incremental painting; a canvas
     // resize resets it, and always lands here through the size check above.
-    paintStrokes(context, view!.width, view!.height, target.filter(inView), draft.color, view!.origin);
+    paintStrokes(context, view.width, view.height, target.filter(inView), draft.color, view.origin);
     painted = { draftId: draft.id, color: draft.color, originX: view.origin.x, originY: view.origin.y,
       pixelsWide: canvas.width, pixelsHigh: canvas.height, visible: target };
     if (live?.tool === "pen") { paintStroke(context, live, draft.color); livePainted = live; }

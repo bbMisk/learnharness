@@ -20,9 +20,6 @@ export interface AntigravityStatus {
 	signingIn?: true;
 }
 
-/** GET /api/antigravity: 200 either way, so a switched-off server causes no browser console error. */
-export type AntigravityStatusResponse = AntigravityStatus | { available: false };
-
 /** With LH_ANTIGRAVITY_HELPERS=0, every helper (jobs, extraction, side tutor, plugins, …) refuses Antigravity. */
 export const ANTIGRAVITY_LESSONS_ONLY = "Antigravity runs only lessons you start. Choose another model for this in Settings → Models.";
 /** No sign-in (or the agent could not open a browser for one). The settings row then offers Sign in first. */

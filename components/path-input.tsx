@@ -272,7 +272,7 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 				remember();
 				const previous = snapshot();
 				// Dictation appends are undoable; a controlled reset starts fresh history.
-				if (next && next.startsWith(current)) history.push(previous);
+				if (next?.startsWith(current)) history.push(previous);
 				else history.reset();
 				const selection = saved.anchor === current.length && saved.focus === current.length
 					? { anchor: next.length, focus: next.length } : clampPathSelection(next, saved);

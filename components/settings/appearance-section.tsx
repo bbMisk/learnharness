@@ -321,7 +321,7 @@ export function AppearanceSection({
 
 	const pickFont = (family: string | null) => {
 		setFontMenuOpen(false);
-		onSectionChange(composeFontFamily(appearance, family));
+		void onSectionChange(composeFontFamily(appearance, family));
 	};
 
 	// The dropdown contract (agent-section's, mirrored): any click
@@ -360,7 +360,7 @@ export function AppearanceSection({
 					void refreshThemes();
 					// The server already fell back to Default; the write keeps the
 					// dialog's record mirror and the live vars in step with it.
-					if (removed.id === activeTheme.id) onSectionChange({ ...appearance, theme: "default" });
+					if (removed.id === activeTheme.id) void onSectionChange({ ...appearance, theme: "default" });
 				}}
 			/>
 			<div data-testid="group-colors" className="mt-5 flex flex-col gap-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DownloadIcon } from "lucide-react";
 import { Toggle } from "@/components/settings/controls";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
@@ -182,7 +182,6 @@ function DemoFrame({
 			</div>
 			{state.error && (
 				<DemoErrorChip
-					title={title}
 					message={state.error}
 					onSend={actions ? () => actions.sendText(`The demo "${title}" threw an error: ${state.error}`) : undefined}
 				/>
@@ -239,11 +238,9 @@ function DemoFrame({
 }
 
 export function DemoErrorChip({
-	title,
 	message,
 	onSend,
 }: {
-	title: string;
 	message: string;
 	onSend?: () => void;
 }) {

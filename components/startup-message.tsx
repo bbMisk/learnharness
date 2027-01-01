@@ -33,11 +33,12 @@ export function StartupMessageBody({ markdown }: { markdown: string }) {
 		<MessageResponse mode="static" skipHtml rehypePlugins={[]} allowedElements={plainMarkdown}
 			plugins={{ cjk: streamdownPlugins.cjk }} components={getMarkdownComponents()} controls={false}
 			urlTransform={(value, key) => {
-				if (key !== "href" || !value.startsWith("https://")) return;
+				if (key !== "href" || !value.startsWith("https://")) return undefined;
 				try {
 					const url = new URL(value);
 					if (url.protocol === "https:" && !url.username && !url.password) return url.href;
 				} catch { /* Non-HTTPS or invalid links render as text. */ }
+				return undefined;
 			}}>{markdown}</MessageResponse>
 	</MarkdownDisplayOnlyContext.Provider>;
 }

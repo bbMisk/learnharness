@@ -87,7 +87,7 @@ export function checkImageDimensions(bytes: Uint8Array, mime: string): { width: 
 			if (geometry) return geometry;
 		}
 	} catch (error) {
-		if (error instanceof RangeError) throw new Error("Incomplete image header");
+		if (error instanceof RangeError) throw new Error("Incomplete image header", { cause: error });
 		throw error;
 	}
 	throw new Error("Could not read valid image dimensions");

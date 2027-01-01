@@ -242,7 +242,7 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 			observer?.disconnect();
 		};
 	}, [nodes, edges, fontFamily]);
-	const layout = measured && measured.nodes === nodes && measured.edges === edges ? measured.layout : chart;
+	const layout = measured?.nodes === nodes && measured.edges === edges ? measured.layout : chart;
 	const probe: PlanProbe = { sentinel, measurer, breaker };
 	return { layout, probe };
 }

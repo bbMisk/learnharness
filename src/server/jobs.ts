@@ -75,7 +75,7 @@ import { fireJobAbort, isJobLive } from "../agent/subagents/aborts.ts";
 import { stores, effectiveSettings } from "./stores.ts";
 import { resolveConversationSpec } from "../core/settings-resolution.ts";
 import { connectionBackgroundAllowed, isSubscriptionProvider, onSubscriptionChange } from "../agent/subscription-connections.ts";
-import { ANTIGRAVITY_PROVIDER, antigravityFollowUpsAllowed } from "./antigravity-config.ts"; // FORK
+import { antigravityFollowUpsAllowed } from "./antigravity-config.ts"; // FORK
 import { isAntigravityProvider } from "../core/model-picker-config.ts"; // FORK
 import { isTurnRunning } from "./turn-liveness.ts";
 import type { Agent } from "@earendil-works/pi-agent-core";

@@ -27,7 +27,6 @@
  * marker's id.
  */
 
-import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Usage } from "@earendil-works/pi-ai";
 import {
 	activeCompactionOf,
@@ -79,7 +78,7 @@ async function subagentSummarizer(prompt: string, engine: PiEngine): Promise<{ s
 		// engine — owner ruling), so the role label never resolves an
 		// engine; "researcher" is the least-wrong existing ModelRole label
 		// for a one-shot text job (the cast documents the dead path).
-		role: "researcher" as never,
+		role: "researcher",
 		prompt,
 		engine,
 		systemPrompt: SUMMARIZER_SYSTEM_PROMPT,
@@ -183,7 +182,7 @@ function triggerTokens(deps: CompactionDeps): number {
 export function projectedContextTokens(messages: readonly LhMessage[], systemPromptTokens: number, model?: PiEngine["model"]): number {
 	const est = estimateContextTokens(messages, model);
 	if (est.lastUsageIndex !== null) return est.tokens;
-	return estimateTokens(toLlmMessages(messages as readonly AgentMessage[]) as unknown as readonly LhMessage[], model) + systemPromptTokens;
+	return estimateTokens(toLlmMessages(messages), model) + systemPromptTokens;
 }
 
 // ─── the compaction run ─────────────────────────────────────────────────────

@@ -302,10 +302,6 @@ export function parseSideOpenInput(raw: unknown): boolean {
 
 // ─── threads ─────────────────────────────────────────────────────────────────
 
-export function newSideThreadId(): string {
-	return `side_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 8)}`;
-}
-
 export function newSideThread(anchor: SideChatAnchor, at = new Date().toISOString()): SideChatThread {
 	return { id: `side_${anchor.messageId}`, anchor, open: true, createdAt: at, messages: [] };
 }
@@ -318,7 +314,7 @@ export function newSideQuestion(text: string, quotes: readonly string[], at = ne
  *  message must be a non-failed assistant message with that text part. */
 export function anchorPointsAtProse(messages: readonly LhMessage[], anchor: SideChatAnchor): boolean {
 	const message = messages.find((m) => m.id === anchor.messageId);
-	if (!message || message.role !== "assistant") return false;
+	if (message?.role !== "assistant") return false;
 	const assistant = message as AssistantMessage;
 	if (assistant.stopReason === "pending") return false;
 	const suffix = anchor.partId.slice(`${anchor.messageId}-t`.length);
@@ -471,7 +467,7 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 	for (const m of messages) {
 		if (m.role === "assistant") {
 			for (const block of (m as AssistantMessage).content) {
-				if (block.type === "toolCall") calls.set(block.id, { name: block.name, args: block.arguments as Record<string, unknown> | undefined });
+				if (block.type === "toolCall") calls.set(block.id, { name: block.name, args: block.arguments });
 			}
 		} else if (m.role === "toolResult" && !m.isError && (QUESTION_TOOLS as readonly string[]).includes(m.toolName)) {
 			// Like the transcript, pair the answer with the preceding call,

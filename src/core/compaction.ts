@@ -40,7 +40,7 @@ import { COMPACTED_HISTORY_HEADER } from "./contracts/chat.ts";
 import type { LhMessage, LhMarkerMessage } from "./native-messages.ts";
 import { newMessageId } from "./native-messages.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { Api, AssistantMessage, Model, ToolResultMessage, SystemMessage } from "@earendil-works/pi-ai";
+import type { Api, AssistantMessage, Model, ToolResultMessage } from "@earendil-works/pi-ai";
 
 // ─── constants (the tunables, owner-approved) ────────────────────────────────
 
@@ -116,7 +116,7 @@ export function estimateMessageTokens(message: LhMessage | AgentMessage, model?:
 	} else {
 		chars += textCharsOfContent(content);
 		if (message.role === "system") {
-			const system = message as SystemMessage;
+			const system = message;
 			for (const section of Object.values(system.sections ?? {})) chars += section?.length ?? 0;
 			if (system.toolsAdded) chars += JSON.stringify(system.toolsAdded).length;
 		}
@@ -156,7 +156,7 @@ export function lastAssistantUsageIndex(
 		if ((m as { role?: string }).role !== "assistant") continue;
 		const a = m as AssistantMessage & { stopReason?: string };
 		if (a.stopReason === "aborted" || a.stopReason === "error") continue;
-		if (calculateContextTokens((a.usage ?? {}) as Parameters<typeof calculateContextTokens>[0]) === 0) continue;
+		if (calculateContextTokens((a.usage ?? {})) === 0) continue;
 		return i;
 	}
 	return null;
@@ -191,7 +191,7 @@ export function estimateContextTokens(
 		return { tokens: trailing, usageTokens: 0, trailingTokens: trailing, lastUsageIndex: null };
 	}
 	const anchored = messages[anchor]! as AssistantMessage;
-	const usageTokens = calculateContextTokens(anchored.usage as Parameters<typeof calculateContextTokens>[0]);
+	const usageTokens = calculateContextTokens(anchored.usage);
 	let trailing = 0;
 	for (let i = anchor + 1; i < messages.length; i++) trailing += estimateMessageTokens(messages[i]!, model);
 	return { tokens: usageTokens + trailing, usageTokens, trailingTokens: trailing, lastUsageIndex: anchor };

@@ -37,7 +37,6 @@ export function isInputShortcutScopeEligible(scope: HTMLElement | null, controll
 
 /** Only the currently focused plugin control can claim these shortcuts.
  * Merely mounting a widget never changes the core fallback. */
-export type PluginInputShortcut = "toggle-dictation" | "open-model-picker" | "cycle-thinking";
 export type PluginInputFocusHandlers = {
 	toggleDictation?: () => void;
 	cycleModel?: () => void;

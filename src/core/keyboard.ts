@@ -134,7 +134,7 @@ const US_ALT_GLYPHS: Record<string, string> = {
 	"-": "–—", "=": "≠±", "[": "“”", "]": "‘’", "\\": "«»", ";": "…ú", "'": "æ", ",": "≤¯", ".": "≥˘", "/": "÷¿",
 	" ": "\u00a0",
 };
-const LEGACY_ALT_KEY = new Map(Object.entries(US_ALT_GLYPHS).flatMap(([key, glyphs]) => [...glyphs].map((g) => [g, key] as const)));
+const LEGACY_ALT_KEY = new Map(Object.entries(US_ALT_GLYPHS).flatMap(([key, glyphs]) => Array.from(glyphs, (g) => [g, key] as const)));
 
 /** An ⌥ binding in an older build's spelling, rewritten as the recorder now
  *  writes it. A dead key's physical key was never stored: it can't fire, so

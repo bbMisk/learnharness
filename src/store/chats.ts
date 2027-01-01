@@ -181,7 +181,7 @@ function summaryOf(id: string): { summary: ChatSummary; estimatedSpans: StudySpa
 			// "Problem waiting"); false on teaching sessions, which
 			// have no problem tool.
 			pendingProblem: activeProblemOf(messages) !== null,
-		} as ChatSummary;
+		};
 		return { summary: row, estimatedSpans: estimatedLessonSpans(messages) };
 	} catch (err) {
 		console.error(`[chat ${summary.id}] summary projection failed:`, err);

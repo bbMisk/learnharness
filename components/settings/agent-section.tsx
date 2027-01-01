@@ -57,7 +57,6 @@ import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { PromptSegmentDialog, type PromptDeleteOutcome, type PromptSaveOutcome } from "./prompt-segment-dialog";
 import { PromptSegmentRow, promptSegmentName } from "./prompt-segment-row";
-import type React from "react";
 import {
 	COMPACTION_THRESHOLD_FLOOR,
 	COMPACTION_THRESHOLD_MAX,
@@ -77,7 +76,6 @@ import {
 } from "@/src/core";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { prettyModel } from "@/components/usage-format";
-import { cn } from "@/lib/utils";
 import { returnSettingsMenuFocus, SettingsGroup, SettingsRow, SettingsMenuTrigger, SettingsSegmentedControl, Toggle, CommitInput } from "./controls.tsx";
 import { ModelInstructionsSection } from "./model-instructions-section";
 import { ModelMenuList, ThinkingMenuList } from "./model-menu";
@@ -262,7 +260,7 @@ export function composeSearchEngine(
 	if (engine === null) {
 		if (!agent?.search) return { ...agent };
 		const { search: _drop, ...rest } = agent;
-		return { ...rest } as AgentSettings;
+		return { ...rest };
 	}
 	return { ...agent, search: { engine } };
 }
@@ -507,7 +505,7 @@ export function AgentSection({
 	// keying on the pin avoids the race where the fetch beat the PUT and
 	// the hint contradicted the trigger it sits under.
 	useEffect(() => {
-		refreshSearch();
+		void refreshSearch();
 	}, [agent?.search?.engine]);
 
 	// The dropdown contract (the chat model selector's, mirrored): any
@@ -969,12 +967,12 @@ export function AgentSection({
 										menuClass="flex w-44 flex-col gap-0.5 rounded-xl border border-border bg-card p-2 text-xs shadow-xl"
 									>
 										{engineOption("auto", "Automatic", engine === null, null, () => {
-											saveAgent((base) => composeSearchEngine(base, null));
+											void saveAgent((base) => composeSearchEngine(base, null));
 											setOpenMenu(null);
 										})}
 										{SEARCH_ENGINES.map(({ id, label }) =>
 											engineOption(id, label, engine === id, engineKeys[id] ?? false, () => {
-												saveAgent((base) => composeSearchEngine(base, id));
+												void saveAgent((base) => composeSearchEngine(base, id));
 												setOpenMenu(null);
 											}),
 										)}

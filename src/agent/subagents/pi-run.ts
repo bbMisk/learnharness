@@ -63,7 +63,7 @@ export interface SubagentRunResult {
 	text: string;
 }
 
-export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRunOptions): Promise<SubagentRunResult> {
+export async function runSubagent(tools: AgentTool<any>[], opts: SubagentRunOptions): Promise<SubagentRunResult> {
 	if (opts.abortSignal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
 	const { engine } = opts;
 	if (!engine) throw new Error("An explicit engine is required (no configured model role fallback)");
@@ -137,6 +137,7 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 				case "tool_execution_start":
 					opts.onToolStart?.(event.toolName, event.args);
 					break;
+				default: // Other agent events carry nothing this run records.
 			}
 		});
 		if (opts.prompt !== undefined) await agent.prompt({

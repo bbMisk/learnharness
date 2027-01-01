@@ -44,7 +44,7 @@ function publishHighlights(ranges: readonly Range[], index: number): void {
 	CSS.highlights.set(SESSION_FIND_HIGHLIGHT, all);
 	const active = new Highlight();
 	active.priority = 1;
-	if (ranges[index]) active.add(ranges[index]!);
+	if (ranges[index]) active.add(ranges[index]);
 	CSS.highlights.set(SESSION_FIND_ACTIVE_HIGHLIGHT, active);
 }
 
@@ -188,10 +188,10 @@ export function SessionFind({ scopeRef, scrollContextRef }: {
 		const ranges = rangesRef.current;
 		const index = stepSessionMatch(indexRef.current, ranges.length, direction);
 		indexRef.current = index;
-		identityRef.current = ranges[index] ? sessionRangeIdentity(ranges[index]!) : null;
+		identityRef.current = ranges[index] ? sessionRangeIdentity(ranges[index]) : null;
 		setResult({ index, count: ranges.length });
 		publishHighlights(ranges, index);
-		if (ranges[index] && scopeRef.current) scrollSessionTarget(ranges[index]!, scopeRef.current, scrollContextRef.current);
+		if (ranges[index] && scopeRef.current) scrollSessionTarget(ranges[index], scopeRef.current, scrollContextRef.current);
 	};
 
 	if (!open) return null;

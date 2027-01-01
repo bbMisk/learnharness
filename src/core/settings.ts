@@ -31,8 +31,7 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { CacheRetention } from "@earendil-works/pi-ai";
 import { AUTH_PROVIDER_KEYS } from "./auth-keys.ts";
-import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
-import { ANTIGRAVITY_PROVIDER, antigravityRefusalText, isAntigravityRefusal } from "./fork-config.ts"; // FORK
+import { antigravityRefusalText, isAntigravityRefusal } from "./fork-config.ts"; // FORK
 import { isAntigravityProvider, isClaudeCodeProvider } from "./model-picker-config.ts"; // FORK
 import type { ModelRole } from "../../config.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";

@@ -38,7 +38,7 @@ async function smiles(source: string, signal: AbortSignal): Promise<string> {
       const svg = drawer.draw(tree, null, "light");
       // Replace the library's .element/.sub stylesheet with static attributes;
       // generated CSS rules never enter the page or leak into the host.
-      const options = drawer.opts as { fontSizeLarge: number; fontSizeSmall: number; fontFamily: string };
+      const options = drawer.opts;
       for (const node of svg.querySelectorAll(".element, .sub")) {
         node.setAttribute("font-size", `${node.classList.contains("sub") ? options.fontSizeSmall : options.fontSizeLarge}pt`);
         node.setAttribute("font-family", options.fontFamily);
@@ -60,7 +60,7 @@ async function abc(source: string, signal: AbortSignal): Promise<string> {
   const target = document.createElement("div");
   const tunes = renderAbc(target, source, { staffwidth: 700, add_classes: false, selectTypes: false, dragging: false });
   const svg = target.querySelector("svg");
-  if (tunes.length !== 1 || !svg || !svg.querySelector("path")) throw new Error("ABC did not produce a score.");
+  if (tunes.length !== 1 || !svg?.querySelector("path")) throw new Error("ABC did not produce a score.");
   return new XMLSerializer().serializeToString(svg);
 }
 

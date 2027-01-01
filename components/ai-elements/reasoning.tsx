@@ -100,6 +100,7 @@ export const Reasoning = memo(
 
         return () => clearTimeout(timer);
       }
+      return undefined;
     }, [expandByDefault, isStreaming, isOpen, setIsOpen, hasAutoClosed]);
 
     const contextValue = useMemo(

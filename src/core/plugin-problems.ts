@@ -154,7 +154,7 @@ export function validatePluginProblemInput(definition: PluginProblemTypeDefiniti
   try {
     const input = freezePluginQuestionValue(clonePluginQuestionJson(context.input)) as unknown as PluginProblemInput;
     if (!checkPluginSchema(createPluginProblemParameters(definition), input)) return failed("Problem does not satisfy its input contract.");
-    const errors = refinement(definition.validateProblem as never, { chatId: context.chatId, contractVersion: definition.contractVersion, input });
+    const errors = refinement(definition.validateProblem, { chatId: context.chatId, contractVersion: definition.contractVersion, input });
     return errors.length ? { ok: false, problems: errors } : { ok: true, value: input };
   } catch { return failed("Problem must be finite JSON satisfying its input contract."); }
 }
@@ -181,7 +181,7 @@ function readProblemSnapshot(value: unknown): PluginProblemSnapshot | null {
     // their prepared identity instead of compiling a second clone of each.
     copy.problemSchema = fields.problemSchema as TSchema;
     copy.submissionSchema = fields.submissionSchema as TSchema;
-    if (!copy || copy.protocolVersion !== 1 || typeof copy.problemId !== "string" || !copy.problemId.trim() ||
+    if (copy?.protocolVersion !== 1 || typeof copy.problemId !== "string" || !copy.problemId.trim() ||
       typeof copy.pluginId !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(copy.pluginId) ||
       typeof copy.requiresSubmissionRefinement !== "boolean" || typeof copy.requiresProcessing !== "boolean") return null;
     const definition = preparePluginProblemType({ id: copy.typeId, label: copy.label, contractVersion: copy.contractVersion,
@@ -201,7 +201,7 @@ export function validatePluginProblemSubmission(snapshot: PluginProblemSnapshot,
     const submission = freezePluginQuestionValue(clonePluginQuestionJson(context.submission));
     if (!checkPluginSchema(saved.submissionSchema, submission)) return failed("Submission does not satisfy the saved problem contract.");
     if (saved.requiresSubmissionRefinement && (!definition || definition.id !== saved.typeId || definition.contractVersion !== saved.contractVersion || !definition.validateSubmission)) return failed("Required submission validation is unavailable.");
-    const errors = saved.requiresSubmissionRefinement ? refinement(definition!.validateSubmission as never,
+    const errors = saved.requiresSubmissionRefinement ? refinement(definition!.validateSubmission,
       { chatId: context.chatId, problemId: saved.problemId, contractVersion: saved.contractVersion, input: saved.input, submission }) : [];
     return errors.length ? { ok: false, problems: errors } : { ok: true, value: submission };
   } catch { return failed("Submission must be finite JSON satisfying its saved problem contract."); }
@@ -214,7 +214,7 @@ export function readPluginProblemSubmission(value: unknown): PluginProblemSubmis
 function readProblemSubmission(value: unknown): PluginProblemSubmission | null {
   try {
     const copy = clonePluginQuestionJson(value) as unknown as PluginProblemSubmission;
-    if (!copy || copy.kind !== "plugin-problem-submission" || typeof copy.problemId !== "string" || !copy.problemId ||
+    if (copy?.kind !== "plugin-problem-submission" || typeof copy.problemId !== "string" || !copy.problemId ||
       typeof copy.pluginId !== "string" || typeof copy.typeId !== "string" || !Number.isSafeInteger(copy.contractVersion) || copy.contractVersion < 1 ||
       !Object.hasOwn(copy, "submission") || typeof copy.thinking !== "string" || typeof copy.submittedAt !== "string") return null;
     if (copy.images !== undefined) copy.images = preparePluginProblemSubmissionImages(copy.images);

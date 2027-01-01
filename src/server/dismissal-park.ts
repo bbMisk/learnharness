@@ -72,7 +72,7 @@ export function applyParkedDismissal(chatStore: ChatStore, chatId: string): void
 	const record = chatStore.getChat(chatId);
 	if (!record) return;
 	try {
-		assertPluginQuestionInputAllowed(record.messages, input as { type: string });
+		assertPluginQuestionInputAllowed(record.messages, input);
 		const appends = (input as { type?: string }).type === "dismiss-plugin-question"
 			? preparePluginQuestionDismissal(record, input as PluginQuestionDismissInput)
 			: dismissAppends(record, input as Parameters<typeof dismissAppends>[1]);

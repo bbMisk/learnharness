@@ -30,7 +30,7 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 	}
 
 	process(inputs) {
-		const channel = inputs[0] && inputs[0][0];
+		const channel = inputs[0]?.[0];
 		if (!channel) return true; // no input yet — stay alive
 
 		// RMS for the meter (float domain, before conversion).

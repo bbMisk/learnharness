@@ -163,7 +163,7 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 							// Runtime-only sentinel: never emitted as a persisted tool result.
 							return { content: [], details: null, terminate: true };
 						}
-						return tool.execute!(id, args, signal, onUpdate);
+						return tool.execute(id, args, signal, onUpdate);
 					},
 				}));
 				const agent = new Agent({
@@ -181,7 +181,7 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 					finishTurn: () => {
 						active();
 						turns++;
-						if (s.record.pending.length || endedByTool || (d.maxTurns !== undefined && turns >= d.maxTurns)) return { action: "end" };
+						return s.record.pending.length || endedByTool || (d.maxTurns !== undefined && turns >= d.maxTurns) ? { action: "end" } : undefined;
 					},
 				});
 				run.agent = agent;

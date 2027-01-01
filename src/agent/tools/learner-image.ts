@@ -23,7 +23,7 @@ export async function checkLearnerImage(rawPath: string): Promise<string> {
 		if (!await detectSupportedImageMimeTypeFromFile(absolute)) throw new Error("not a supported image (jpg, png, gif, webp, or bmp)");
 	} catch (error) {
 		const reason = (error as NodeJS.ErrnoException).code === "ENOENT" ? "no such file" : error instanceof Error ? error.message : String(error);
-		throw new Error(`Cannot open image ${absolute}: ${reason}`);
+		throw new Error(`Cannot open image ${absolute}: ${reason}`, { cause: error });
 	}
 	return absolute;
 }

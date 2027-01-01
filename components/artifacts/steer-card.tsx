@@ -61,13 +61,13 @@ export function SubagentSteerCard({ message }: { message: LhViewMessage }) {
 			return <PluginWorkerCard result={data.result as PluginBackgroundResult} toolCallId={meta?.toolCallId ?? ""} />;
 		}
 		case "research":
-			return isSubagentFailure("research", data.result as ResearchResult) ? (
+			return isSubagentFailure("research", data.result) ? (
 				<ResearchBriefCard output={data.result} />
 			) : (
 				<ResearchCompleteBadge result={data.result as ResearchResult} />
 			);
 		case "pdf":
-			return isSubagentFailure("pdf", data.result as PdfResult) ? (
+			return isSubagentFailure("pdf", data.result) ? (
 				<PdfBriefCard output={data.result} />
 			) : (
 				<PdfCompleteBadge result={data.result as PdfResult} />

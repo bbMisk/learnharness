@@ -263,10 +263,10 @@ export function createPluginUiStore() {
 export type PluginUiStore = ReturnType<typeof createPluginUiStore>;
 
 class WidgetErrorBoundary extends Component<{ children: ReactNode; runtime: Runtime }, { failed: boolean }> {
-	state = { failed: false };
+	override state = { failed: false };
 	static getDerivedStateFromError() { return { failed: true }; }
-	componentDidCatch(error: unknown) { this.props.runtime.report(error); this.props.runtime.dispose(); }
-	render() { return this.state.failed ? null : this.props.children; }
+	override componentDidCatch(error: unknown) { this.props.runtime.report(error); this.props.runtime.dispose(); }
+	override render() { return this.state.failed ? null : this.props.children; }
 }
 
 function WidgetRender({ entry }: { entry: WidgetEntry }) {

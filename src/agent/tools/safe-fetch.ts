@@ -99,8 +99,8 @@ export async function safeFetch(url: string, init: RequestInit = {}, dispatcher:
 	try {
 		return (await undiciFetch(url, { ...(init as object), dispatcher })) as unknown as Response;
 	} catch (err) {
-		const cause = (err as { cause?: unknown }).cause;
-		if (cause instanceof BlockedAddressError) throw new Error(cause.message);
+		const { cause } = err as { cause?: unknown };
+		if (cause instanceof BlockedAddressError) throw new Error(cause.message, { cause: err });
 		throw err;
 	}
 }

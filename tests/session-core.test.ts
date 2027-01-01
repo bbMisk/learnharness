@@ -181,7 +181,7 @@ describe("postInputEvent (the 409 identity-retry)", { skip: process.env.NO_SLOW 
 		// Node's undici doesn't care, so every test passed while the app was
 		// dead). Pin the browser's receiver discipline with a strict stub.
 		let receiverWasGlobal = false;
-		globalThis.fetch = (function (this: unknown, ...args: Parameters<typeof fetch>) {
+		globalThis.fetch = (function (this: unknown, ..._args: Parameters<typeof fetch>) {
 			if (this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
 			receiverWasGlobal = true;
 			return Promise.resolve(sseResponse("[DONE]"));

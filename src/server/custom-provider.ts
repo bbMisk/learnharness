@@ -95,9 +95,9 @@ export function buildOpenAiCompatibleProvider(input: {
 	overrides?: Record<string, CustomModelOverride>;
 	/** Already resolved for this publication; absent means explicit keyless. */
 	apiKey?: string;
-}): Provider<Api> {
+}): Provider {
 	const overrides = input.overrides ?? {};
-	return createProvider<Api>({
+	return createProvider({
 		id: CUSTOM_PROVIDER.id,
 		name: CUSTOM_PROVIDER.label,
 		baseUrl: input.baseUrl,

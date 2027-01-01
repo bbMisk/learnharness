@@ -108,6 +108,7 @@ describe("plugin frontend lifecycle", () => {
 				return () => { orphanCleanups++; };
 			}
 			ctx.registerView({ id: "new", name: "New", mount() {} });
+			return undefined;
 		} });
 		f.manager.reconcile([info()]); await tick();
 		f.manager.reconcile([info("fixture", { enabled: false, status: "disabled" })]);

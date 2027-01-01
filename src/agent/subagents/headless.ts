@@ -190,7 +190,7 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 	let port: number | null = null;
 	let proc = browserServiceProc;
 
-	if (proc && proc.exitCode === null) {
+	if (proc?.exitCode === null) {
 		// Helper alive from a previous run — reuse its endpoint.
 		port = (proc as { __cdpPort?: number }).__cdpPort ?? null;
 	}

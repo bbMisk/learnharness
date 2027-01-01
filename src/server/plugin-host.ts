@@ -437,7 +437,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						try {
 							validatePluginSchema(tool.parameters);
 							if (tool.outputSchema !== undefined) validatePluginSchema(tool.outputSchema);
-						} catch (error) { throw new Error(`Invalid native plugin tool schema (${tool.name}): ${errorText(error)}`); }
+						} catch (error) { throw new Error(`Invalid native plugin tool schema (${tool.name}): ${errorText(error)}`, { cause: error }); }
 						packageNames.add(tool.name);
 						const execute = tool.execute, prepare = tool.prepareArguments;
 						const requireActive = () => { if (!live(pkg, activation)) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`); };

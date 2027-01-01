@@ -16,7 +16,7 @@ export function acceptedPoseKeys(messages: History): string[] {
   const results = new Map<string, { index: number; native: boolean; custom: boolean }>();
   messages.forEach((value, index) => {
     const message = object(value);
-    if (!message || message.role !== "toolResult" || message.isError || typeof message.toolCallId !== "string" || typeof message.toolName !== "string") return;
+    if (message?.role !== "toolResult" || message.isError || typeof message.toolCallId !== "string" || typeof message.toolName !== "string") return;
     const details = object(message.details);
     const snapshot = object(details?.pluginProblem);
     const custom = snapshot?.protocolVersion === 1 && typeof snapshot.problemId === "string" &&
@@ -27,11 +27,11 @@ export function acceptedPoseKeys(messages: History): string[] {
   const poses: string[] = [];
   messages.forEach((value, index) => {
     const message = object(value);
-    if (!message || message.role !== "assistant" || typeof message.id !== "string" || !Array.isArray(message.content)) return;
+    if (message?.role !== "assistant" || typeof message.id !== "string" || !Array.isArray(message.content)) return;
     const messageId = message.id;
     message.content.forEach((value: unknown, contentIndex: number) => {
       const part = object(value);
-      if (!part || part.type !== "toolCall" || typeof part.id !== "string" || typeof part.name !== "string") return;
+      if (part?.type !== "toolCall" || typeof part.id !== "string" || typeof part.name !== "string") return;
       const ack = results.get(JSON.stringify([part.id, part.name]));
       if (!ack || ack.index <= index || (!ack.native && !ack.custom)) return;
       poses.push(occurrenceKey({ messageId, contentIndex, toolCallId: part.id, toolName: part.name }));
@@ -43,5 +43,5 @@ export function parsePoseResponse(value: unknown, sessionId: string): string[] {
   const input = object(value);
   if (!input || input.sessionId !== sessionId || !Array.isArray(input.poses) || !input.poses.every(pose => typeof pose === "string"))
     throw new Error("Could not confirm the current practice problem. Your drawing has been kept.");
-  return input.poses as string[];
+  return input.poses;
 }

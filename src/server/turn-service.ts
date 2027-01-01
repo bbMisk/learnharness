@@ -101,7 +101,7 @@ export function persistSettledTurn(
 			) {
 				continue;
 			}
-			stamped.push(message.id ? message : ({ ...message, id: newMessageId() } as LhMessage));
+			stamped.push(message.id ? message : ({ ...message, id: newMessageId() }));
 		}
 		const tree = record.tree;
 		const blocks = planBlocksFor(record.messages, stamped, tree, [

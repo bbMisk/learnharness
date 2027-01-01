@@ -4,6 +4,8 @@ import { parentPort } from "node:worker_threads";
 import { convertImageBytesToPng } from "./convert.mjs";
 import { resizeImageInProcess } from "./resize-core.mjs";
 
+// Every failure is posted back from the catch below.
+// oxlint-disable-next-line typescript/no-misused-promises
 parentPort.once("message", async ({ bytes }) => {
 	try {
 		const png = await convertImageBytesToPng(bytes);

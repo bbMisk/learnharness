@@ -131,7 +131,7 @@ export function collectCitations(text: string): CitationOccurrence[] {
 	const found: CitationOccurrence[] = [];
 	for (const match of text.matchAll(LINK)) {
 		const citation = parseCitationHref(match[1]!);
-		if (citation) found.push({ citation, source: match[0], start: match.index!, end: match.index! + match[0].length });
+		if (citation) found.push({ citation, source: match[0], start: match.index, end: match.index + match[0].length });
 	}
 	return found;
 }

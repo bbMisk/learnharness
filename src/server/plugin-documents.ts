@@ -33,7 +33,7 @@ export function createPluginDocumentConverter(deps: { convertPdf?: typeof conver
 				signal.throwIfAborted();
 				const entries = [...form.entries()];
 				const entry = entries[0];
-				if (entries.length !== 1 || !entry || entry[0] !== "file" || !(entry[1] instanceof File)) {
+				if (entries.length !== 1 || entry?.[0] !== "file" || !(entry[1] instanceof File)) {
 					throw new PluginHostError(400, "Upload exactly one file in the file field.");
 				}
 				const file = entry[1];

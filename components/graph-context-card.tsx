@@ -22,7 +22,7 @@ export interface GraphContextData {
 
 export function GraphContextCard({ data }: { data: GraphContextData }) {
 	const [open, setOpen] = useState(false);
-	const { propositions = [], chains = [] } = data ?? {};
+	const propositions = data?.propositions ?? [], chains = data?.chains ?? [];
 	const noun = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	return (
 		<div data-testid="graph-context-card" className="my-1">

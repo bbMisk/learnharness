@@ -100,7 +100,7 @@ describe("SetupKeysBody — stage 1's self-contained first-key screen", () => {
 			createElement(SetupKeysBody, {
 				...base,
 				providers: PROVIDERS,
-				provider: PROVIDERS[0]!!,
+				provider: PROVIDERS[0]!,
 				error: "Expected 20+ characters",
 			}),
 		);

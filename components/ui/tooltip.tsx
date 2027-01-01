@@ -177,7 +177,7 @@ const TooltipTrigger = React.forwardRef<HTMLButtonElement, React.ComponentPropsW
   const ref = React.useCallback((node: HTMLButtonElement | null) => {
     setTrigger(node)
     const cleanup = setRef(forwardedRef, node)
-    if (typeof cleanup === "function") return () => { setTrigger(null); cleanup() }
+    return typeof cleanup === "function" ? () => { setTrigger(null); cleanup() } : undefined
   }, [forwardedRef, setTrigger])
   const pointerUp = React.useCallback(() => { pointerDown.current = false }, [])
   React.useEffect(() => () => document.removeEventListener("pointerup", pointerUp), [pointerUp])
@@ -218,7 +218,7 @@ const PositionedContent = React.forwardRef<HTMLDivElement, ContentProps>(functio
   const ref = React.useCallback((node: HTMLDivElement | null) => {
     contentRef.current = node; setContent(node)
     const cleanup = setRef(forwardedRef, node)
-    if (typeof cleanup === "function") return () => { contentRef.current = null; setContent(null); cleanup() }
+    return typeof cleanup === "function" ? () => { contentRef.current = null; setContent(null); cleanup() } : undefined
   }, [forwardedRef, setContent])
   // Retain the source-compatible prop type, but passive tooltips never observe
   // Escape. In particular there is no dismissal primitive or keyboard listener.

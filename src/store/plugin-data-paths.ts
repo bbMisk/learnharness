@@ -9,7 +9,7 @@ export interface CorePluginDataLocation { directory: string; ids: readonly strin
 export function safePluginDataDirectory(communityDirectory: string, id: string, core?: CorePluginDataLocation, create = false): string | null {
 	if (!PLUGIN_ID_PATTERN.test(id)) throw new Error("Invalid plugin id");
 	const isCore = core?.ids.includes(id) === true;
-	const root = path.resolve(/* turbopackIgnore: true */ isCore ? core!.directory : communityDirectory);
+	const root = path.resolve(/* turbopackIgnore: true */ isCore ? core.directory : communityDirectory);
 	const plugin = path.join(/* turbopackIgnore: true */ root, id);
 	const directories = isCore ? [root, plugin] : [root, plugin, path.join(/* turbopackIgnore: true */ plugin, "data")];
 	let realRoot: string | undefined;

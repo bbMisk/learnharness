@@ -89,7 +89,7 @@ async function openFigurePdf(rawPath: string, page: number, signal?: AbortSignal
 	} catch (error) {
 		signal?.throwIfAborted();
 		const reason = (error as NodeJS.ErrnoException).code === "ENOENT" ? "no such file" : error instanceof Error ? error.message : String(error);
-		throw new Error(`Cannot open PDF ${path}: ${reason}`);
+		throw new Error(`Cannot open PDF ${path}: ${reason}`, { cause: error });
 	}
 	const { doc, task } = opened;
 	if (!Number.isInteger(page) || page < 1 || page > doc.numPages) {

@@ -284,6 +284,8 @@ class ClaudeTurn {
 				// sends one whole assistant line that this parser does not read.
 				this.fail(NOT_STREAMED_MESSAGE, "error");
 				return;
+
+			case "toolResults": // The process reads these before this parser sees them.
 		}
 	}
 
@@ -377,7 +379,6 @@ class ClaudeTurn {
 					return;
 				}
 				this.toolBlocks.set(index, { type: "toolCall", id: block.id, name: toolNameFromMcp(block.name), arguments: {} });
-				return;
 		}
 	}
 
@@ -412,7 +413,6 @@ class ClaudeTurn {
 				this.partialJson.delete(index);
 				this.toolBlocks.delete(index);
 				this.intents.push(block);
-				return;
 		}
 	}
 

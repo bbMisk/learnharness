@@ -51,8 +51,6 @@ import {
 import { authStore } from "../store/auth.ts";
 import { isSubscriptionProvider, subscriptionConnected } from "../agent/subscription-connections.ts";
 import { customProviderAvailable, installCustomProviderSource } from "./custom-provider.ts";
-import { claudeCodeAvailable } from "./claude-code-config.ts";
-import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { ANTIGRAVITY_PROVIDER, antigravityHelpersAllowed } from "./antigravity-config.ts"; // FORK
 import { antigravityProviderHelpersAllowed, claudeCodeProviderAvailable } from "./model-picker-config.ts"; // FORK
 import { isAntigravityProvider, isClaudeCodeProvider } from "../core/model-picker-config.ts"; // FORK

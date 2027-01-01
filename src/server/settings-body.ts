@@ -325,7 +325,7 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 		if (raw.fontFamily !== null && (typeof raw.fontFamily !== "string" || !raw.fontFamily.trim())) {
 			return { ok: false, error: "fontFamily must be a non-empty string or null" };
 		}
-		settings.fontFamily = raw.fontFamily as string | null;
+		settings.fontFamily = raw.fontFamily;
 	}
 	if (raw.proseFontSize !== undefined) {
 		if (

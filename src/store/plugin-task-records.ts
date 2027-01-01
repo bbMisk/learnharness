@@ -109,7 +109,7 @@ export function createPluginTaskRecordStore(directory: string): PluginTaskRecord
 				}
 			} finally {
 				if (descriptor !== undefined) fs.closeSync(descriptor);
-				try { fs.unlinkSync(temp); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+				fs.rmSync(temp, { force: true });
 			}
 		},
 	};
