@@ -16,7 +16,6 @@ import type { PiEngine } from "../models.ts";
 import { isSubscriptionProvider } from "../subscription-connections.ts";
 import { chatGPTStreamError } from "../chatgpt-stream.ts";
 import { nativeSubscriptionError } from "../subscription-stream.ts";
-import { runSubagent } from "./pi-run.ts";
 import type {
 	AuditVerdicts,
 	CallUsage,
@@ -1058,7 +1057,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 		const run = runningExtractions.get(jobKey);
 		if (!run) return; // not running (tests driving stages directly)
 		run.usage[stage] ??= { model, steps: [] };
-		run.usage[stage]!.steps.push(usage);
+		run.usage[stage].steps.push(usage);
 	}
 
 	/** SERIALIZED AUDIT (owner 2026-09-28): the auditor explores the LIVE
@@ -1163,7 +1162,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 			requireStageEngine("auditor", deps.auditor),
 			sourceId,
 			`Review these proposed findings against the supplied existing records. matches points from finding ids to candidateIds; candidates contains those records:\n\n` +
-				`${JSON.stringify(
+				JSON.stringify(
 					{
 						propositions: findings.propositions.map((p) => ({
 							id: p.id,
@@ -1175,7 +1174,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 					},
 					null,
 					2,
-				)}`,
+				),
 			signal,
 			(usage, model, step, finishReason, tools) => {
 				recordStep(jobKey, "auditor", callUsage(usage), model);
@@ -1333,9 +1332,9 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 										.filter((slot) => slot.tokens > 0)
 										.map((slot) => ({ chatId, fp: slot.fp, tokens: slot.tokens, foldedAt })),
 								});
-								// The layout ledger evolves with the merge (synchronous — the
-								// next snapshot fetch already reflects the new nodes).
-								settleGraphLayout(graphStore);
+								// The layout ledger evolves with the merge — the next
+								// snapshot fetch reflects the new nodes.
+								await settleGraphLayout(graphStore);
 								console.info(
 									`[extraction ${jobKey}] merged: ${batchStats.nodes} nodes, ${batchStats.chains ?? 0} chains`,
 								);
