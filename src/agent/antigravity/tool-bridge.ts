@@ -20,7 +20,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type Tool as McpTool } from "@modelcontextprotocol/sdk/types.js";
 
-import { isRecord } from "./acp-client.ts";
+import { isRecord } from "../../core/guards.ts";
 import { promptImageLimit } from "./transcript.ts";
 
 /** The MCP server's own name in its initialize answer (not the per-session name the agent is given). */

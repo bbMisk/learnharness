@@ -21,7 +21,7 @@ import {
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 
-import { isRecord } from "./acp-client.ts";
+import { isRecord } from "../../core/guards.ts";
 import { AntigravityMessage } from "./constants.ts";
 import { antigravityHost, type AntigravityHost } from "./host.ts";
 import { canUsePromptImages } from "./models.ts";

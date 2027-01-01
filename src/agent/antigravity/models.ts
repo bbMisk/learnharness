@@ -7,7 +7,7 @@
 import type { Api, Model, ThinkingLevel } from "@earendil-works/pi-ai";
 
 import { sanitizeLevels, sanitizeModelEntry } from "../../core/contracts/antigravity.ts";
-import { isRecord } from "./acp-client.ts";
+import { isRecord } from "../../core/guards.ts";
 import { ANTIGRAVITY_API, ANTIGRAVITY_PROVIDER } from "./constants.ts";
 import { antigravityToolsOn } from "../../core/fork-config.ts";
 

@@ -9,7 +9,8 @@
  */
 import type { Api, Model, ThinkingLevel, Tool } from "@earendil-works/pi-ai";
 
-import { AcpTransportError, isRecord, stripUrls } from "./acp-client.ts";
+import { AcpTransportError, stripUrls } from "./acp-client.ts";
+import { isRecord } from "../../core/guards.ts";
 import { AntigravityMessage, breachMessage, toolBreachMessage } from "./constants.ts";
 import type { AntigravityHost } from "./host.ts";
 import { canUsePromptImages, findConfigOption, levelsFrom, modelsFromOptions } from "./models.ts";

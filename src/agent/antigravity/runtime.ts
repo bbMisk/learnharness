@@ -12,7 +12,8 @@ import { basename, dirname, join, resolve } from "node:path";
 
 import packageMetadata from "../../../package.json" with { type: "json" };
 import { externalCliEnv } from "../../core/auth-env.ts";
-import { AcpPeer, AcpTransportError, type Stamped, isAcpRpcError, isAcpTransportError, isRecord, methodNotFound, SIGN_IN_LINE_PREFIX, stripUrls } from "./acp-client.ts";
+import { AcpPeer, AcpTransportError, type Stamped, isAcpRpcError, isAcpTransportError, methodNotFound, SIGN_IN_LINE_PREFIX, stripUrls } from "./acp-client.ts";
+import { isRecord, recordOr } from "../../core/guards.ts";
 import { createAgentLauncher, type LaunchAgent } from "./binary.ts";
 import { AntigravityMessage, isAgentStepList } from "./constants.ts";
 
@@ -132,18 +133,18 @@ export function rejectOnce(params: Record<string, unknown>): unknown {
 /** Accepts the v1 result shapes with protocolVersion 1 or 2 (the 1.5 agent reports 2). */
 export function parseHandshake(result: unknown): AgentHandshake | null {
 	if (!isRecord(result) || (result.protocolVersion !== 1 && result.protocolVersion !== 2)) return null;
-	const capabilities = isRecord(result.agentCapabilities) ? result.agentCapabilities : undefined;
-	const info = isRecord(result.agentInfo) ? result.agentInfo : undefined;
-	if (!capabilities && !info) return null;
-	const version = typeof info?.version === "string" ? /^(?:agy_acp_server_)?(\d+\.\d+\.\d+)/.exec(info.version)?.[1] ?? null : null;
-	const meta = isRecord(capabilities?._meta) && isRecord(capabilities._meta.antigravity) && isRecord(capabilities._meta.antigravity.systemPrompt)
-		? capabilities._meta.antigravity.systemPrompt : undefined;
-	const sessionCapabilities = isRecord(capabilities?.sessionCapabilities) ? capabilities.sessionCapabilities : undefined;
-	const close = sessionCapabilities?.close;
-	const prompts = isRecord(capabilities?.promptCapabilities) ? capabilities.promptCapabilities : undefined;
-	const authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
-	const googleSignIn = authMethods.some((method) => isRecord(method) && method.id === GOOGLE_SIGN_IN_METHOD);
-	return { agentVersion: version, systemPromptAppend: meta?.append === true, sessionClose: close === true || isRecord(close), promptImages: prompts?.image === true, googleSignIn };
+	const { agentCapabilities, agentInfo, authMethods } = result;
+	if (!isRecord(agentCapabilities) && !isRecord(agentInfo)) return null;
+	const capabilities = recordOr(agentCapabilities);
+	const { version } = recordOr(agentInfo);
+	const { close } = recordOr(capabilities.sessionCapabilities);
+	return {
+		agentVersion: typeof version === "string" ? (/^(?:agy_acp_server_)?(\d+\.\d+\.\d+)/.exec(version)?.[1] ?? null) : null,
+		systemPromptAppend: recordOr(recordOr(recordOr(capabilities._meta).antigravity).systemPrompt).append === true,
+		sessionClose: close === true || isRecord(close),
+		promptImages: recordOr(capabilities.promptCapabilities).image === true,
+		googleSignIn: Array.isArray(authMethods) && authMethods.some((method) => recordOr(method).id === GOOGLE_SIGN_IN_METHOD),
+	};
 }
 
 /** One plain sentence for any failure; never raw agent output, never a link. */

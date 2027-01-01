@@ -8,6 +8,7 @@ import { StringDecoder } from "node:string_decoder";
 import type { Writable } from "node:stream";
 
 import { AntigravityMessage } from "./constants.ts";
+import { isRecord } from "../../core/guards.ts";
 
 export const MAX_LINE_BYTES = 16 * 1024 * 1024;
 
@@ -152,11 +153,6 @@ export interface AcpPeerHandlers {
 	onRequest(method: string, params: unknown): unknown;
 	/** The connection is unusable. Called once; the owner kills the process. */
 	onFatal(error: AcpTransportError): void;
-}
-
-/** A plain object (not null, not an array): the one copy every Antigravity module uses. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isId(value: unknown): value is JsonRpcId {
