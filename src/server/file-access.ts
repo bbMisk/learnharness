@@ -63,12 +63,12 @@ export function checkNewFolder(
 	if (data !== null && isWithin(target, data)) return { error: "That is LearnHarness's own data folder." };
 	if (listed.some((entry) => real(entry) === target)) return { error: "That folder is already listed." };
 	let stat: fs.Stats;
-	try { stat = fs.statSync(target); } catch (error) {
+	try { stat = fs.statSync(/* turbopackIgnore: true */ target); } catch (error) {
 		const code = (error as NodeJS.ErrnoException).code;
 		return code === "ENOENT" || code === "ENOTDIR" ? { warning: "Added, but that folder doesn't exist yet." } : unreadable;
 	}
 	if (!stat.isDirectory()) return { error: "That's a file, not a folder." };
-	try { fs.accessSync(target, fs.constants.R_OK | fs.constants.X_OK); } catch { return unreadable; }
+	try { fs.accessSync(/* turbopackIgnore: true */ target, fs.constants.R_OK | fs.constants.X_OK); } catch { return unreadable; }
 	return {};
 }
 
