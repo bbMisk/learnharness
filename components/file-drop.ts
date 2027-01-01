@@ -42,9 +42,9 @@ export async function uploadFile(file: File, send: typeof fetch = fetch, timeout
 		if (!response.ok || typeof result.path !== "string") throw new Error(result.error || "Upload failed.");
 		return result.path;
 	} catch (error) {
-		if (signal.aborted) throw new Error(`${file.name || "The pasted file"} took too long to add, so it was cancelled. Try again.`);
+		if (signal.aborted) throw new Error(`${file.name || "The pasted file"} took too long to add, so it was cancelled. Try again.`, { cause: error });
 		// fetch rejects with a TypeError ("Failed to fetch") when the server can't be reached.
-		if (error instanceof TypeError) throw new Error("Couldn't upload — check your connection.");
+		if (error instanceof TypeError) throw new Error("Couldn't upload — check your connection.", { cause: error });
 		throw error;
 	}
 }

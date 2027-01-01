@@ -17,7 +17,7 @@ import { useResizableWidth } from "@/components/resizable-side-panel";
 import { useIsoLayoutEffect } from "@/components/use-iso-layout-effect";
 import { focusComposer } from "@/components/focus-return";
 import { useEscapeClose } from "@/components/open-modal";
-import { pinnedJobId, pinTargetOf, type LhViewMessage, type ManualPin, type PinTarget, type TutorPin } from "@/src/core";
+import { pinnedJobId, pinTargetOf, type LhViewMessage, type ManualPin, type TutorPin } from "@/src/core";
 
 /**
  * Shows the pinned demo or diagram (src/core/pinned-visual.ts decides which).
@@ -326,7 +326,7 @@ export function usePinnedVisual({
 
 	return {
 		context,
-		target: target as PinTarget | null,
+		target: target,
 		/** Docked beside the chat: the right column takes the progress card's place. */
 		docked: shown && mode === "dock",
 		dockColumn,
@@ -365,7 +365,7 @@ const PANEL_BODY = "min-h-0 flex-1 overflow-auto overscroll-contain p-3.5 [scrol
  *  states — pinning only restyles them (the module invariant). */
 export function PinnableArtifact({ jobId, kind, children }: { jobId: string; kind: "demo" | "visual"; children: ReactNode }) {
 	const pins = useContext(PinnedVisualContext);
-	const frame = pins && pins.pinnedId === jobId ? pins.frame : null;
+	const frame = pins?.pinnedId === jobId ? pins.frame : null;
 	const pinned = frame !== null;
 	const outerRef = useRef<HTMLDivElement | null>(null);
 	const bodyRef = useRef<HTMLDivElement | null>(null);

@@ -48,12 +48,12 @@ export interface ManualPin {
 
 function pinJobOf(details: unknown): string | null {
 	const d = details as { ok?: unknown; jobId?: unknown } | null | undefined;
-	return d && d.ok === true && typeof d.jobId === "string" ? d.jobId : null;
+	return d?.ok === true && typeof d.jobId === "string" ? d.jobId : null;
 }
 
 function isUnpinAck(details: unknown): boolean {
 	const d = details as { ok?: unknown; unpinned?: unknown } | null | undefined;
-	return Boolean(d && d.ok === true && d.unpinned === true);
+	return Boolean(d?.ok === true && d.unpinned === true);
 }
 
 /** Whether an assistant message delivered visible teacher output (prose,

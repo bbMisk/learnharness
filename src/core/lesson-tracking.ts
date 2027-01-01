@@ -168,7 +168,6 @@ export class LessonTracker {
 			case RESOLVE_MISTAKE_TOOL: {
 				const m = isString(d.id) ? this.mistake(d.id) : undefined;
 				if (m) m.resolved = true;
-				return;
 			}
 		}
 	}

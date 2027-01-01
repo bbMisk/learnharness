@@ -723,7 +723,7 @@ function accountRuntimeMap(): Map<string, AntigravityRuntime> {
 export function antigravityRuntimeForAccount(accountId: string, appDataDir: string): AntigravityRuntime {
 	const map = accountRuntimeMap();
 	const existing = map.get(accountId);
-	if (existing && existing.appDataDir === appDataDir) return existing;
+	if (existing?.appDataDir === appDataDir) return existing;
 	existing?.stopWhenUnused();
 	const created = new AntigravityRuntime({ appDataDir });
 	map.set(accountId, created);

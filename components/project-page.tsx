@@ -37,7 +37,7 @@ function ProjectBody({ initial, onGone }: { initial: ProjectView; onGone: () => 
 	const [saving, setSaving] = useState(false);
 	const [tab, setTab] = useState("chats");
 	const [allChats, setAllChats] = useState<ChatListItem[] | null>(null);
-	const chats = allChats && allChats.filter((chat) => chat.projectId === initial.id && !chat.archived);
+	const chats = allChats?.filter((chat) => chat.projectId === initial.id && !chat.archived);
 	const [chatsError, setChatsError] = useState("");
 	const [projectError, setProjectError] = useState("");
 	const adopt = (next: ProjectView) => setProject((prev) => (next.updatedAt >= prev.updatedAt ? next : prev));

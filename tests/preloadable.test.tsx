@@ -78,9 +78,9 @@ describe("preloadable", () => {
 			return Card;
 		});
 		class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-			state = { failed: false };
+			override state = { failed: false };
 			static getDerivedStateFromError() { return { failed: true }; }
-			render() { return this.state.failed ? "failed" : this.props.children; }
+			override render() { return this.state.failed ? "failed" : this.props.children; }
 		}
 		const first = await mount(<Boundary><Lazy label="x" /></Boundary>);
 		assert.equal(first.host.textContent, "failed");

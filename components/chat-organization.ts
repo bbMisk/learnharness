@@ -41,8 +41,7 @@ export function useChatOrganization({
 	const latest = useRef<Record<string, number>>({});
 	const view = useMemo(
 		() =>
-			chats &&
-			chats.map((chat) => {
+			chats?.map((chat) => {
 				const changes = pending[chat.id];
 				if (!changes) return chat;
 				const { projectId, ...flags } = changes;

@@ -175,7 +175,7 @@ let lookupFailureLogged = false;
 function classify(host: AntigravityHost, key: string | undefined): boolean {
 	if (key === undefined) return false;
 	if (!host.isLessonKey) return true;
-	try { return host.isLessonKey(key) === true; }
+	try { return host.isLessonKey(key); }
 	catch {
 		if (!lookupFailureLogged) { lookupFailureLogged = true; console.error("Antigravity: the lesson lookup failed; the call runs as a helper."); }
 		return false;
@@ -223,7 +223,7 @@ function toolPlanTools(messages: AgentMessages, key: string | undefined, toolCho
 function helperRefusal(plan: TurnPlan, messages: AgentMessages, model: Model<Api>, host: AntigravityHost, live: AgentConnection | undefined): string | undefined {
 	if (plan.lesson) return undefined;
 	const pictures = messagesHaveImages(messages);
-	if ((host.helpersOn?.() ?? true) === false && (plan.tools.length > 0 || pictures)) return ANTIGRAVITY_LESSONS_ONLY;
+	if (!(host.helpersOn?.() ?? true) && (plan.tools.length > 0 || pictures)) return ANTIGRAVITY_LESSONS_ONLY;
 	if (!pictures) return undefined;
 	// The agent's handshake counts only once it is known (a running process).
 	if (!canUsePromptImages(model, live?.handshake)) return AntigravityMessage.HelperNeedsImages;

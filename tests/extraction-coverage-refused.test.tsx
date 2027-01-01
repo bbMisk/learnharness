@@ -17,7 +17,7 @@ const { CoverageMenuBlock } = await import("../components/extraction-coverage.ts
 it("a run refused right after its 202 stands the Running state down", async () => {
 	const coverage = { totalMessages: 12, coveredCount: 7, uncoveredCount: 5, coveredTokens: 30_000, uncoveredTokens: 2_048, running: false, lastFoldedAt: null };
 	const get = globalThis.fetch;
-	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+	globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) =>
 		init?.method === "POST" ? Response.json({ ok: true }, { status: 202 }) : Response.json({ coverage })) as typeof fetch;
 	const host = document.createElement("div");
 	document.body.append(host);

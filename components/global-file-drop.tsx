@@ -29,7 +29,7 @@ export function focusFileDrop(id: string) {
 
 function visible(target: DropTarget) {
 	const element = target.element();
-	if (!element || !element.getClientRects().length) return false;
+	if (!element?.getClientRects().length) return false;
 	const style = getComputedStyle(element);
 	if (style.visibility === "hidden" || style.display === "none") return false;
 	const input = element.matches("textarea,input") ? element : element.querySelector("textarea,input:not([type=file])");

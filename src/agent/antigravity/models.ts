@@ -6,12 +6,12 @@
  */
 import type { Api, Model, ThinkingLevel } from "@earendil-works/pi-ai";
 
-import { safeModelText, sanitizeLevels, sanitizeModelEntry } from "../../core/contracts/antigravity.ts";
+import { sanitizeLevels, sanitizeModelEntry } from "../../core/contracts/antigravity.ts";
 import { isRecord } from "./acp-client.ts";
 import { ANTIGRAVITY_API, ANTIGRAVITY_PROVIDER } from "./constants.ts";
 import { antigravityToolsOn } from "../../core/fork-config.ts";
 
-export { safeModelText, sanitizeLevels };
+export { sanitizeLevels };
 
 export interface AgentModel {
 	id: string;
