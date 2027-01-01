@@ -110,7 +110,10 @@ For frontend failures, inspect the actual UI, requests, console, and state. A st
 ```sh
 npm test               # node:test via tsx; injected engines, fixtures, fake transports
 npm run typecheck      # tsc --noEmit
-npm run lint           # ESLint, including import restrictions
+npm run lint           # ESLint (import law, size and cast limits), then oxlint (type-aware bug rules)
+npm run lint:prune     # lower eslint-suppressions.json after a cleanup
+npm run deadcode       # knip: unused files, exports and dependencies
+npm run check          # typecheck, lint, deadcode and tests
 npm run build          # Next production build
 ```
 

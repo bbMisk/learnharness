@@ -63,6 +63,8 @@ async function render(children: React.ReactNode) {
 }
 async function answer(index: number, body: ModelCatalogResponse | null) { await act(async () => requests[index]!.resolve(body ? Response.json(body) : new Response("unavailable", { status: 503 }))); }
 function element(testid: string) { const e = document.querySelector<HTMLElement>(`[data-testid="${testid}"]`); assert.ok(e, testid); return e; }
+/** A conversation-picker row (Setup and Settings menus use bare model ids). */
+function option(model: { provider: string; id: string }) { return `model-option-${model.provider}-${model.id}`.replace(/[^a-z0-9-]/gi, "_"); }
 async function click(testid: string) { await act(async () => element(testid).click()); }
 function levels() { return [...document.querySelectorAll('[data-testid^="thinking-option-"]')].map((e) => e.textContent); }
 async function warm(body = catalog()) { await render(<Reader />); await answer(0, body); }
@@ -269,8 +271,9 @@ test("blocked session recovery opens its ordinary picker, never changes Strong o
 	assert.deepEqual(sessionWrites, []);
 	await act(async () => openModelPicker());
 	assert.ok(element("model-menu")); assert.equal(document.querySelector('[data-testid="setup-dialog"]'), null);
-	assert.equal(document.querySelector('[data-testid="model-option-vendor_model_free"]'), null);
-	await click("model-option-claude-opus-5-5");
+	assert.equal(document.querySelector(`[data-testid="${option(a)}"]`), null);
+	assert.ok(element("picker-provider-rail"));
+	await click(option(available));
 	assert.deepEqual(sessionWrites, [{ model: { provider: "other", id: b.id }, thinkingLevel: "xhigh" }]);
 	assert.equal(selected, `other:${b.id}`); assert.deepEqual(globals, { strong: body.slots.strong });
 });
@@ -293,7 +296,7 @@ for (const result of ["override", "legacy", "http-failure", "network-failure"] a
 	await warm(body); const identities: Array<string | undefined> = [];
 	await render(<><Reader /><StatsBar turns={[]} chatId="fixture" onModelChange={(id) => { identities.push(id); }} /></>);
 	assert.ok(snapshot.catalog, "catalog is already known, not the deferred unknown-catalog case");
-	assert.equal(element("stats-model").textContent, "—▾");
+	assert.equal(element("stats-model").textContent, "—");
 	assert.equal(identities.at(-1), undefined);
 	assert.equal(selectedModelUnavailable(snapshot.catalog, identities.at(-1)), false, "pending session cannot block Send using global Strong");
 	await act(async () => {
@@ -425,7 +428,9 @@ test("a failed settings refresh retains the confirmed draft model, then recovers
 	fail = true;
 	await act(async () => notifySettingsSaved("models")); await answer(2, catalog());
 	assert.equal(selected, `${a.provider}:${a.id}`, "an HTTP error cannot erase a confirmed preference");
-	assert.equal(element("stats-model").textContent, "model:free▾");
+	assert.ok(element("stats-model").contains(element("stats-thinking")), "effort stays inside the model button");
+	assert.equal(element("stats-thinking").textContent, "Low");
+	assert.ok(element("stats-model").textContent?.includes(a.name));
 	fail = false; settings.strong = { model: { provider: b.provider, id: b.id }, thinkingLevel: "medium" };
 	await act(async () => notifySettingsSaved("models")); await answer(3, catalog());
 	assert.equal(selected, `${b.provider}:${b.id}`);
@@ -481,7 +486,7 @@ for (const chatId of [undefined, "fixture"]) {
 		const stale = response();
 		await act(async () => notifySettingsSaved("models"));
 		await act(async () => openModelPicker());
-		await click("model-option-claude-opus-5-5");
+		await click(option(b));
 		assert.equal(selected, `${b.provider}:${b.id}`);
 		await act(async () => held.resolve(stale));
 		assert.equal(selected, `${b.provider}:${b.id}`, "a confirmed save fences the pending read");
@@ -506,8 +511,8 @@ for (const chatId of [undefined, "fixture"]) test(`${chatId ? "session" : "defau
 	let selected: string | undefined;
 	await render(<><Reader /><StatsBar turns={[]} chatId={chatId} onModelChange={id => { selected = id; }} /></>);
 	await answer(1, catalog()); await act(async () => openModelPicker());
-	await click("model-option-claude-opus-5-5");
-	await click("model-option-vendor_model_free");
+	await click(option(b));
+	await click(option(a));
 	assert.equal(changes.length, 1, "a later pick must not race the pending server write");
 	stored = changes[0]!;
 	await act(async () => pending[0]!.resolve(Response.json(chatId ? { settings: stored } : { settings: { models: { strong: stored } } })));
@@ -517,7 +522,7 @@ for (const chatId of [undefined, "fixture"]) test(`${chatId ? "session" : "defau
 	assert.equal(selected, `${stored.model.provider}:${stored.model.id}`);
 	assert.deepEqual(changes.map(change => change.model.id), [b.id, a.id]);
 	await act(async () => openModelPicker());
-	await click("model-option-claude-opus-5-5"); await click("model-option-vendor_model_free");
+	await click(option(b)); await click(option(a));
 	await act(async () => pending[2]!.resolve(Response.json({ error: "fixture refusal" }, { status: 503 })));
 	assert.equal(changes.length, 4, "a failed pick must not poison the write queue");
 	stored = changes[3]!;

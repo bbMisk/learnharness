@@ -1,0 +1,14 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "react"],
+	"options": { "typeAware": true, "denyWarnings": true },
+	"categories": { "correctness": "off" },
+	"rules": {
+		"typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
+		"typescript/no-duplicate-type-constituents": "error",
+		"typescript/restrict-plus-operands": "error",
+		"typescript/ban-ts-comment": "error",
+		"react/rules-of-hooks": "error",
+		"no-fallthrough": "error"
+	}
+}

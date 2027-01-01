@@ -1,0 +1,23 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+	"entry": [
+		"scripts/*.{ts,mjs,cjs}",
+		"electron/*.{cjs,mjs,js}",
+		"tests/**/*.test.{ts,tsx}",
+		// Started by path, never imported.
+		"tests/helpers/*-crash.ts",
+		"src/agent/image-processing/*-worker.mjs"
+	],
+	"project": ["{app,components,lib,src,tests,scripts}/**/*.{ts,tsx,mjs,cjs}", "electron/**/*.cjs", "*.ts", "app/**/*.css"],
+	// Each plugin is its own package with its own lockfile and checks.
+	"ignore": ["plugins/**"],
+	"ignoreDependencies": [
+		// Desktop packaging needs the copy @streamdown/code uses at the top level.
+		"shiki",
+		// Transitive packages imported directly; their parents (pdfjs-dist, electron-updater,
+		// electron-builder, streamdown) pin the version.
+		"@napi-rs/canvas", "js-yaml", "semver", "app-builder-lib", "@electron/asar", "unified", "hast",
+		// Electron built-in.
+		"original-fs"
+	]
+}

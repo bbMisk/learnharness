@@ -1,14 +1,19 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextPlugin from "@next/eslint-plugin-next";
 import tsParser from "@typescript-eslint/parser";
+import tsPlugin from "@typescript-eslint/eslint-plugin";
 import importPlugin from "eslint-plugin-import";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 /**
- * ESLint with one job here: ENFORCE THE IMPORT LAW (the shell/core
- * architecture, docs/architecture.md). Everything else stays out of the
- * way — this is not a style linter.
+ * ESLint has two jobs here: ENFORCE THE IMPORT LAW (the shell/core
+ * architecture, docs/architecture.md), and cap size, branching and type
+ * escapes in the model picker. Bug-finding rules live in .oxlintrc.json.
+ *
+ * Code written before the caps is counted per file and rule in
+ * eslint-suppressions.json. Going over a count fails, and so does leaving a
+ * count higher than needed: `npm run lint:prune` lowers it after a cleanup.
  *
  *   components/**  →  "@/src/core"  (the pure core barrel) — ONLY
  *   app/**         →  "@/src/core" + "@/src/server" (the server barrel) — ONLY
@@ -71,6 +76,24 @@ export default defineConfig([
 					],
 				},
 			],
+		},
+	},
+	{
+		files: ["{components,src}/**/*model-picker*.{ts,tsx}"],
+		ignores: ["**/*.d.ts"],
+		linterOptions: { reportUnusedDisableDirectives: "error" },
+		plugins: { "@typescript-eslint": tsPlugin },
+		rules: {
+			complexity: ["error", 15],
+			"max-depth": ["error", 4],
+			"max-params": ["error", 5],
+			"max-nested-callbacks": ["error", 4],
+			"max-lines": ["error", { max: 400, skipBlankLines: true, skipComments: true }],
+			"max-lines-per-function": ["error", { max: 80, skipBlankLines: true, skipComments: true }],
+			"@typescript-eslint/no-explicit-any": "error",
+			"@typescript-eslint/no-non-null-assertion": "error",
+			// `as const` and `satisfies` stay free; every other cast is counted.
+			"@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
 		},
 	},
 	// FORK: a failing assert.equal on a DOM node prints the node; a linkedom
