@@ -33,7 +33,6 @@ import {
 } from "@/src/core";
 import { useAppearance } from "./appearance.tsx";
 import { SettingsSection } from "./controls.tsx";
-import { UpdateSettings } from "./update-settings.tsx";
 import { AgentSection, composePromptSwitch } from "./agent-section.tsx";
 import type { ModelsSettings } from "@/src/core";
 import { MENU_CLOSE_EVENT, MENU_OPEN_EVENT } from "@/components/menu-shell";
@@ -42,9 +41,7 @@ import { useOptionalServerEvent, useOptionalServerResync } from "@/components/se
 import { KeysSection } from "./keys-section.tsx";
 import { Hint } from "@/components/ui/hint";
 import { AppearanceSection, GraphSection, StartExpandedSwitches } from "./appearance-section.tsx";
-import { SettingsRow, ThinSelect, Toggle } from "./controls";
-import { SessionModeChips } from "./session-mode-chips";
-import { ConnectionSettings } from "./connection-settings";
+import { GeneralSection } from "./general-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { PluginsSection } from "./plugins-section.tsx";
 import { PluginSettingsPage } from "./plugin-settings-page.tsx";
@@ -458,118 +455,12 @@ export function SettingsDialogBody({
 					) : (
 						<div>
 							{active === "general" && (
-								<SettingsSection
-									title="General"
-									testid="section-general"
-								>
-									<ConnectionSettings />
-									<UpdateSettings
-										autoUpdate={record.general?.autoUpdate ?? true}
-										onAutoUpdateChange={(on) =>
-											void write("general", { ...record.general, autoUpdate: on })
-										}
-									/>
-									<SettingsRow
-										label="Thinking while reading"
-										hint="Show a notes field while reading a lesson."
-										testid="row-reading-thinking"
-									>
-										<Toggle
-											checked={record.general?.showReadingThinking ?? false}
-											label="thinking while reading"
-											disabled={savingGeneral}
-											onChange={(on) => void writeGeneral({ showReadingThinking: on })}
-										/>
-									</SettingsRow>
-									<SettingsRow
-										label="Keep cursor in Your thinking"
-										hint="During a question, typing, pasting and dictation stay in Your thinking."
-										testid="row-keep-thinking-focus"
-									>
-										<Toggle
-											checked={record.general?.keepThinkingFocus ?? true}
-											label="keep cursor in your thinking"
-											disabled={savingGeneral}
-											onChange={(on) => void writeGeneral({ keepThinkingFocus: on })}
-										/>
-									</SettingsRow>
-									<SettingsRow
-										label="Short probe in cram mode"
-										hint="Before a cram lesson, ask one quick question per big topic. Off keeps the full probe."
-										testid="row-cram-short-probe"
-									>
-										<Toggle
-											checked={record.general?.cramShortProbe ?? true}
-											label="short probe in cram mode"
-											disabled={savingGeneral}
-											onChange={(on) => void writeGeneral({ cramShortProbe: on })}
-										/>
-									</SettingsRow>
-									<SettingsRow
-										label="Reuse the probe's cache when teaching"
-										hint="Experiment: the teacher picks up the probe's cached prompt, so a lesson reads fewer new tokens. Models that can't do this are unchanged."
-										testid="row-shared-handoff-prefix"
-									>
-										<Toggle
-											checked={record.general?.sharedHandoffPrefix ?? false}
-											label="reuse the probe's cache when teaching"
-											disabled={savingGeneral}
-											onChange={(on) => void writeGeneral({ sharedHandoffPrefix: on })}
-										/>
-									</SettingsRow>
-									<SettingsRow
-										label="Reveal questions"
-										hint="A check waits behind Check your understanding until you press Enter or click."
-										testid="row-reveal-questions"
-									>
-										<ThinSelect
-											ariaLabel="Reveal questions"
-											value={record.general?.revealQuestions ?? "cram"}
-											disabled={savingGeneral}
-											onChange={(value) => void writeGeneral({ revealQuestions: value as "cram" | "always" | "never" })}
-										>
-											<option value="cram">In cram mode</option>
-											<option value="always">Always</option>
-											<option value="never">Never</option>
-										</ThinSelect>
-									</SettingsRow>
-									<SettingsRow
-										label="Chat modes"
-										hint="Hide the modes you don't use. At least one stays."
-										testid="row-session-modes"
-									>
-										<SessionModeChips
-											hidden={record.general?.hiddenModes ?? []}
-											disabled={savingGeneral}
-											onChange={(hiddenModes) => void writeGeneral({ hiddenModes })}
-										/>
-									</SettingsRow>
-									<SettingsRow
-										label="Show time spent on lessons"
-										hint="Show focused lesson time in the sidebar. Time pauses after two minutes without input. Older estimates are marked with ~."
-										testid="row-show-lesson-time"
-									>
-										<Toggle
-											checked={record.general?.showLessonTime ?? false}
-											label="show time spent on lessons"
-											disabled={savingGeneral}
-											onChange={(on) => void writeGeneral({ showLessonTime: on })}
-										/>
-									</SettingsRow>
-									<SettingsRow
-										label="Learning history"
-										hint="Export questions, responses and timestamps for future review."
-										testid="row-learning-history"
-									>
-										<a
-											href="/api/learning-history?download=1"
-											download
-											className="font-ui text-xs text-foreground underline underline-offset-4"
-										>
-											Export JSON
-										</a>
-									</SettingsRow>
-								</SettingsSection>
+								<GeneralSection
+									general={record.general ?? {}}
+									saving={savingGeneral}
+									onChange={(next) => void writeGeneral(next)}
+									onAutoUpdateChange={(on) => void write("general", { ...record.general, autoUpdate: on })}
+								/>
 							)}
 							{active === "keys" && (
 								<SettingsSection title="Providers" testid="section-keys">
