@@ -5,7 +5,7 @@
  * T3-style model picker (optimistic favorite toggles).
  */
 import { useCallback, useEffect, useState } from "react";
-import type { ModelPickerApiResponse, ModelPickerConfig } from "@/src/core";
+import { isRecord, recordOr, type AccountAction, type ModelPickerApiResponse, type ModelPickerConfig } from "@/src/core";
 import { notifySettingsSaved, onSettingsSaved } from "@/components/settings-signal";
 
 let apiCache: ModelPickerApiResponse | undefined;
@@ -19,9 +19,7 @@ function publish(): void {
 }
 
 function isPickerApiResponse(value: unknown): value is ModelPickerApiResponse {
-	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-	const v = value as Partial<ModelPickerApiResponse>;
-	return Boolean(v.config && typeof v.config === "object" && Array.isArray(v.accounts));
+	return isRecord(value) && isRecord(value.config) && Array.isArray(value.accounts);
 }
 
 function fetchSnapshot(force = false): Promise<ModelPickerApiResponse | undefined> {
@@ -49,42 +47,32 @@ function fetchSnapshot(force = false): Promise<ModelPickerApiResponse | undefine
 	return apiInflight;
 }
 
-export async function saveModelPickerPreferences(
-	patch: Partial<Pick<ModelPickerConfig, "favorites" | "hiddenModels" | "modelOrder">>,
-): Promise<ModelPickerApiResponse> {
+async function mutate(method: "PUT" | "POST", body: object, failure: string): Promise<void> {
 	const res = await fetch("/api/model-picker", {
-		method: "PUT",
+		method,
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(patch),
+		body: JSON.stringify(body),
 	});
-	if (!res.ok) {
-		const body = (await res.json().catch(() => ({}))) as { error?: string };
-		throw new Error(body.error ?? `Failed to save model picker preferences (${res.status})`);
+	const data: unknown = await res.json().catch(() => undefined);
+	if (!res.ok || !isPickerApiResponse(data)) {
+		const error = recordOr(data).error;
+		throw new Error(typeof error === "string" ? error : `${failure} (${res.status})`);
 	}
-	const data = (await res.json()) as ModelPickerApiResponse;
 	apiGeneration++;
 	apiCache = data;
 	publish();
-	notifySettingsSaved("models");
-	return data;
 }
 
-export async function runModelPickerAccountAction(payload: Record<string, unknown>): Promise<ModelPickerApiResponse> {
-	const res = await fetch("/api/model-picker", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(payload),
-	});
-	if (!res.ok) {
-		const body = (await res.json().catch(() => ({}))) as { error?: string };
-		throw new Error(body.error ?? `Account action failed (${res.status})`);
-	}
-	const data = (await res.json()) as ModelPickerApiResponse;
-	apiGeneration++;
-	apiCache = data;
-	publish();
+export async function saveModelPickerPreferences(
+	patch: Partial<Pick<ModelPickerConfig, "favorites" | "hiddenModels" | "modelOrder">>,
+): Promise<void> {
+	await mutate("PUT", patch, "Failed to save model picker preferences");
+	notifySettingsSaved("models");
+}
+
+export async function runModelPickerAccountAction(action: AccountAction): Promise<void> {
+	await mutate("POST", action, "Account action failed");
 	notifySettingsSaved("keys");
-	return data;
 }
 
 /** Full /api/model-picker state hook for Settings → Providers. */

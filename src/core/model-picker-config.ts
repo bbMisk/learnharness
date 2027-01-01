@@ -99,6 +99,24 @@ export interface ModelPickerApiResponse {
 	antigravityAvailable: boolean;
 }
 
+/** POST /api/model-picker bodies. */
+export type AccountAction =
+	| { action: "addAccount"; provider: AccountProviderKind; name: string; accentColor: AccountBadgeColor; settings: AccountFolder }
+	| {
+			action: "updateAccount";
+			provider: AccountProviderKind;
+			id: string;
+			name?: string;
+			accentColor?: AccountBadgeColor;
+			enabled?: boolean;
+			settings?: AccountFolder;
+	  }
+	| { action: "deleteAccount"; provider: AccountProviderKind; id: string }
+	| { action: "checkAntigravityAccount" | "signInAntigravityAccount"; id: string };
+
+/** The profile folder a CLI account runs in, under its provider's own name. */
+export type AccountFolder = { configDir?: string } | { appDataDir?: string };
+
 export interface CatalogProviderDisplayMeta {
 	label: string;
 	baseProvider: string;
