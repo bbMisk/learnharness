@@ -1,0 +1,107 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	// Bug-finding rules with no suppressed findings. Size, complexity and cast debt is
+	// counted separately by ESLint (eslint-suppressions.json), where it may only shrink.
+	"plugins": ["typescript", "react", "import", "unicorn", "oxc", "promise"],
+	"options": { "typeAware": true, "denyWarnings": true },
+	"categories": { "correctness": "error" },
+	"ignorePatterns": [".next/**", "dist/**", "data/**", "next-env.d.ts", "plugins/*/dist/**"],
+	"rules": {
+		"typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
+		"typescript/no-floating-promises": ["error", { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "it", "describe", "suite"] }] }],
+		// Handlers and callbacks may start work that reports its own failure; conditions and arguments may not.
+		"typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false, "properties": false, "variables": false } }],
+		// Rethrowing a caught `unknown` keeps the original failure.
+		"no-throw-literal": "error",
+		"typescript/only-throw-error": "off",
+		"typescript/await-thenable": "error",
+		"typescript/no-unnecessary-type-assertion": "error",
+		"typescript/no-unnecessary-boolean-literal-compare": "error",
+		"typescript/prefer-optional-chain": "error",
+		"typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
+		"typescript/ban-ts-comment": "error",
+		"typescript/no-duplicate-type-constituents": "error",
+		"typescript/require-array-sort-compare": ["error", { "ignoreStringArrays": true }],
+		"typescript/restrict-plus-operands": "error",
+		"typescript/restrict-template-expressions": ["error", { "allowNumber": true, "allowBoolean": true, "allowNullish": true, "allowAny": true }],
+		"typescript/no-this-alias": ["error", { "allowedNames": ["thisManager"] }],
+		"react/rules-of-hooks": "error",
+		"no-fallthrough": "error",
+		"no-unneeded-ternary": "error",
+		"no-else-return": "error",
+		"no-lonely-if": "error",
+		"preserve-caught-error": "error",
+		"no-unused-vars": ["error", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+		"eqeqeq": ["error", "always", { "null": "ignore" }],
+
+		// Off: deliberate here, or not a defect.
+		"no-control-regex": "off", // input sanitizers match control characters on purpose
+		"no-unused-private-class-members": "off", // tsc noUnusedLocals, without the false positives
+		"promise/no-callback-in-promise": "off",
+		"typescript/no-meaningless-void-operator": "off", // `void` marks fire-and-forget calls and tracked reads
+		"typescript/no-base-to-string": "off", // tool arguments from the model are shown as they come
+		"typescript/unbound-method": "off", // stores and contexts are plain objects of closures
+		"unicorn/no-new-array": "off",
+		"unicorn/no-useless-spread": "off", // copies taken before mutation while iterating
+		// React Compiler rules: the app does not use the compiler, and refs carry live state.
+		"react/refs": "off", "react/immutability": "off", "react/set-state-in-effect": "off", "react/purity": "off",
+		"react/globals": "off", "react/preserve-manual-memoization": "off", "react/static-components": "off", "react/use-memo": "off",
+		// Effects omit dependencies on purpose in about 30 places; adding them changes behaviour.
+		"react/exhaustive-deps": "off"
+	},
+	"overrides": [
+		{
+			// oxlint checks with TypeScript 7; TypeScript 5, the project's compiler, still needs these casts.
+			"files": ["src/agent/antigravity/models.ts", "src/core/plugin-submissions.ts", "src/core/plugin-view-context.ts"],
+			"rules": { "typescript/no-unnecessary-type-assertion": "off" }
+		},
+		{
+			// `unknown | Promise<unknown>` and `ParkedDismissal | null` say what a caller may get.
+			"files": ["src/core/plugins.ts", "src/server/plugin-host.ts", "src/server/dismissal-park.ts"],
+			"rules": { "typescript/no-redundant-type-constituents": "off" }
+		},
+		{
+			// Faulty streams may return a promise at runtime; both callers say so and await it.
+			"files": ["src/agent/teacher-agent.ts", "src/agent/worker-request-admission.ts"],
+			"rules": { "typescript/await-thenable": "off" }
+		},
+		{
+			"files": ["plugins/flashcards/src/*.cjs"], // untyped JavaScript: sorts strings it has already checked
+			"rules": { "typescript/require-array-sort-compare": "off" }
+		},
+		{
+			// Most tests are upstream's; these keep the rules that find real defects in fixtures.
+			"files": ["tests/**", "plugins/*/tests/**", "scripts/**", "electron/**"],
+			"rules": {
+				"no-self-assign": "off",
+				"no-throw-literal": "off",
+				"no-sparse-arrays": "off",
+				"no-unsafe-finally": "off",
+				"no-unsafe-optional-chaining": "off",
+				"no-unused-vars": "off",
+				"no-useless-escape": "off",
+				"oxc/erasing-op": "off",
+				"preserve-caught-error": "off",
+				"react/jsx-key": "off",
+				"react/no-children-prop": "off",
+				"require-yield": "off",
+				"typescript/await-thenable": "off",
+				"typescript/no-floating-promises": "off",
+				"typescript/no-implied-eval": "off",
+				"typescript/no-misused-promises": "off",
+				"typescript/no-non-null-asserted-optional-chain": "off",
+				"typescript/no-redundant-type-constituents": "off",
+				"typescript/no-this-alias": "off",
+				"typescript/no-unnecessary-boolean-literal-compare": "off",
+				"typescript/no-unnecessary-type-assertion": "off",
+				"typescript/prefer-optional-chain": "off",
+				"typescript/require-array-sort-compare": "off",
+				"typescript/restrict-plus-operands": "off",
+				"typescript/restrict-template-expressions": "off",
+				"unicorn/no-thenable": "off",
+				"unicorn/no-useless-fallback-in-spread": "off",
+				"unicorn/prefer-string-starts-ends-with": "off"
+			}
+		}
+	]
+}
