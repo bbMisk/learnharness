@@ -5,21 +5,21 @@ import type { PluginTaskRecordStore } from "../core/ports.ts";
 import type { PluginTaskRecord } from "../core/plugin-workers.ts";
 import { validatePluginInferenceOptions } from "../core/plugin-validation.ts";
 import { safePluginDataDirectory, type CorePluginDataLocation } from "./plugin-data-paths.ts";
+import { isRecord } from "../core/guards.ts";
 
 const safeId = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const timestamp = (v: unknown) => typeof v === "string" && Number.isFinite(Date.parse(v));
 const nonnegative = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 function validate(value: unknown, expected: string): PluginTaskRecord {
 	const invalid = () => { throw new Error(`Corrupt or unsupported plugin task record: ${expected}`); };
-	if (!object(value)) return invalid();
+	if (!isRecord(value)) return invalid();
 	const r = value;
 	if (r.version !== 1 || r.id !== expected || !safeId(r.id) || !safeId(r.definitionId) || typeof r.requestId !== "string" || !r.requestId.length) return invalid();
 	if (!timestamp(r.createdAt) || !timestamp(r.updatedAt) || typeof r.prompt !== "string" || !Object.hasOwn(r, "input")) return invalid();
 	if (r.maxTurns !== undefined && (!Number.isSafeInteger(r.maxTurns) || (r.maxTurns as number) < 1)) return invalid();
 	if (!Number.isSafeInteger(r.turns) || (r.turns as number) < 0) return invalid();
 	if (r.purpose !== "user" && r.purpose !== "background") return invalid();
-	if (!object(r.model) || typeof r.model.provider !== "string" || !r.model.provider.trim() || typeof r.model.id !== "string" || !r.model.id.trim()) return invalid();
+	if (!isRecord(r.model) || typeof r.model.provider !== "string" || !r.model.provider.trim() || typeof r.model.id !== "string" || !r.model.id.trim()) return invalid();
 	if (r.model.thinkingLevel !== undefined && !["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(r.model.thinkingLevel as string)) return invalid();
 	if (r.timeoutMs !== undefined && (!Number.isSafeInteger(r.timeoutMs) || (r.timeoutMs as number) < 1)) return invalid();
 	try { validatePluginInferenceOptions(r.options as never); } catch { return invalid(); }
@@ -28,19 +28,19 @@ function validate(value: unknown, expected: string): PluginTaskRecord {
 	if (r.status === "succeeded") {
 		if (!Object.hasOwn(r, "result") || !timestamp(r.completedAt) || r.error !== undefined) return invalid();
 	} else if (["failed", "cancelled", "interrupted"].includes(r.status as string)) {
-		if (Object.hasOwn(r, "result") || !timestamp(r.completedAt) || !object(r.error) || typeof r.error.message !== "string" || !["no_result", "max_turns", "timeout", "run_error", "storage_error", "cancelled", "interrupted"].includes(r.error.code as string)) return invalid();
+		if (Object.hasOwn(r, "result") || !timestamp(r.completedAt) || !isRecord(r.error) || typeof r.error.message !== "string" || !["no_result", "max_turns", "timeout", "run_error", "storage_error", "cancelled", "interrupted"].includes(r.error.code as string)) return invalid();
 		if ((r.status === "cancelled" && r.error.code !== "cancelled") || (r.status === "interrupted" && r.error.code !== "interrupted")) return invalid();
 	} else if (Object.hasOwn(r, "result") || r.error !== undefined || r.completedAt !== undefined) return invalid();
-	if (!Array.isArray(r.messages) || !r.messages.length || !r.messages.every(m => object(m) && typeof m.role === "string" && ["user", "assistant", "toolResult"].includes(m.role) && nonnegative(m.timestamp) && (typeof m.content === "string" || Array.isArray(m.content)))) return invalid();
+	if (!Array.isArray(r.messages) || !r.messages.length || !r.messages.every(m => isRecord(m) && typeof m.role === "string" && ["user", "assistant", "toolResult"].includes(m.role) && nonnegative(m.timestamp) && (typeof m.content === "string" || Array.isArray(m.content)))) return invalid();
 	for (const m of r.messages) {
-		if (m.role === "assistant" && (typeof m.api !== "string" || typeof m.provider !== "string" || typeof m.model !== "string" || !Array.isArray(m.content) || !object(m.usage) || !["stop", "length", "toolUse", "error", "aborted", "deferred"].includes(m.stopReason))) return invalid();
+		if (m.role === "assistant" && (typeof m.api !== "string" || typeof m.provider !== "string" || typeof m.model !== "string" || !Array.isArray(m.content) || !isRecord(m.usage) || !["stop", "length", "toolUse", "error", "aborted", "deferred"].includes(m.stopReason))) return invalid();
 		if (m.role === "toolResult" && (typeof m.toolCallId !== "string" || typeof m.toolName !== "string" || !Array.isArray(m.content) || typeof m.isError !== "boolean")) return invalid();
 	}
 	if (r.usage !== undefined) {
-		if (!object(r.usage) || typeof r.usage.model !== "string" || !Number.isSafeInteger(r.usage.steps) || (r.usage.steps as number) < 1) return invalid();
+		if (!isRecord(r.usage) || typeof r.usage.model !== "string" || !Number.isSafeInteger(r.usage.steps) || (r.usage.steps as number) < 1) return invalid();
 		for (const key of ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens", "cacheWrite1hTokens"]) if (r.usage[key] !== undefined && !nonnegative(r.usage[key])) return invalid();
-		if (r.usage.calls !== undefined && (!Array.isArray(r.usage.calls) || !r.usage.calls.every(object))) return invalid();
-		if (r.usage.lastStep !== undefined && !object(r.usage.lastStep)) return invalid();
+		if (r.usage.calls !== undefined && (!Array.isArray(r.usage.calls) || !r.usage.calls.every(isRecord))) return invalid();
+		if (r.usage.lastStep !== undefined && !isRecord(r.usage.lastStep)) return invalid();
 	}
 	return r as unknown as PluginTaskRecord;
 }

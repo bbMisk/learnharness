@@ -2,6 +2,7 @@ import { Compile } from "typebox/compile";
 import type { TSchema } from "typebox";
 import type { PluginInferenceOptions } from "./plugins.ts";
 import { copyImmutableData, ImmutableReadCache } from "./immutable-data.ts";
+import { isRecord } from "./guards.ts";
 
 // The installed SDK uses this same TypeBox compiler, but it silently accepts
 // malformed known keywords. This is basic native-schema hygiene, NOT a full
@@ -21,7 +22,6 @@ const numeric = new Set([
 	"minProperties", "maxProperties", "minContains", "maxContains",
 ]);
 const references = new Set(["$ref", "$recursiveRef", "$dynamicRef"]);
-const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
 
 /** Preserve native schema objects/extensions; reject obvious malformed known
@@ -32,7 +32,7 @@ export function validatePluginSchema(schema: unknown) {
 	function fail(location: string): never { throw new Error(`Malformed native schema at ${location}`); }
 	function visit(value: unknown, location: string): void {
 		if (typeof value === "boolean") return; // Native JSON Schema boolean schemas.
-		if (!object(value)) fail(location);
+		if (!isRecord(value)) fail(location);
 		if (seen.has(value)) return;
 		seen.add(value);
 		for (const [key, child] of Object.entries(value)) {
@@ -41,7 +41,7 @@ export function validatePluginSchema(schema: unknown) {
 				const valid = (name: unknown) => typeof name === "string" && types.has(name);
 				if (!(valid(child) || (Array.isArray(child) && child.length > 0 && child.every(valid)))) fail(at);
 			} else if (maps.has(key) || key === "dependencies" || key === "dependentRequired") {
-				if (!object(child)) fail(at);
+				if (!isRecord(child)) fail(at);
 				for (const [name, entry] of Object.entries(child)) {
 					if (key === "dependentRequired") { if (!strings(entry)) fail(`${at}.${name}`); }
 					else if (key === "dependencies" && strings(entry)) continue;

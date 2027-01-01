@@ -11,6 +11,7 @@ import type { ModelCatalogRefreshOutcome } from "../core/contracts/models.ts";
 import { writeFileAtomicSync } from "../store/atomic-write.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { readBoundedJson } from "./custom-provider-body.ts";
+import { isRecord } from "../core/guards.ts";
 
 const FILE = path.join(/* turbopackIgnore: true */ PATHS.data, "model-catalog.json");
 const MAX_SHARD_BYTES = 2 * 1024 * 1024;
@@ -97,12 +98,11 @@ const anthropicCompat = z.strictObject({
 const mistralCompat = z.strictObject({ supportsMidConvoSystemMessages: flag });
 const noCompat = z.strictObject({});
 
-const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function catalogRows(body: unknown): unknown[] {
 	// Pi 1.5.x accepts an array, a {models:[]} envelope, or an id map.
-	const rows = Array.isArray(body) ? body : record(body) ? ("models" in body ? body.models : Object.values(body)) : null;
-	if (!Array.isArray(rows) || rows.length > MAX_SHARD_ROWS || !rows.every((row) => record(row) && typeof row.id === "string")) {
+	const rows = Array.isArray(body) ? body : isRecord(body) ? ("models" in body ? body.models : Object.values(body)) : null;
+	if (!Array.isArray(rows) || rows.length > MAX_SHARD_ROWS || !rows.every((row) => isRecord(row) && typeof row.id === "string")) {
 		throw new Error("Invalid pi.dev catalog");
 	}
 	return rows;
@@ -110,7 +110,7 @@ function catalogRows(body: unknown): unknown[] {
 
 function checkedCompat(api: Api, baselines: readonly Model<Api>[], raw: unknown): Model<Api>["compat"] {
 	if (raw === undefined) return undefined;
-	if (!record(raw)) throw new Error("Invalid pi.dev model compatibility");
+	if (!isRecord(raw)) throw new Error("Invalid pi.dev model compatibility");
 	// Ignore feed-controlled routing/fallback choices. If a thinking format
 	// needs a template, accept only an exact profile shipped for this route
 	// and pass the bundled copy, never arbitrary feed arguments.
@@ -144,7 +144,7 @@ function checkedModels(provider: string, rows: readonly unknown[]): Model<Api>[]
 	const known = new Set(baseline.map((model) => model.id));
 	const models = new Map<string, Model<Api>>();
 	for (const row of rows) {
-		if (!record(row) || typeof row.id !== "string") throw new Error("Invalid pi.dev model");
+		if (!isRecord(row) || typeof row.id !== "string") throw new Error("Invalid pi.dev model");
 		// Deliberate skips: non-chat kinds, bundled IDs and routes the shipped
 		// provider cannot use. An eligible but invalid row fails the refresh.
 		if (row.type === "image" || row.type === "classifier" || known.has(row.id)) continue;
@@ -159,7 +159,7 @@ function checkedModels(provider: string, rows: readonly unknown[]): Model<Api>[]
 		// Model.samplingParams and its per-level variant allow arbitrary
 		// request keys in Pi. Do not silently import models that require them.
 		for (const raw of [row.samplingParams, row.samplingParamsByThinkingLevel]) {
-			if (raw !== undefined && (!record(raw) || Object.keys(raw).length)) throw new Error("Unsupported pi.dev sampling parameters");
+			if (raw !== undefined && (!isRecord(raw) || Object.keys(raw).length)) throw new Error("Unsupported pi.dev sampling parameters");
 		}
 		const compat = checkedCompat(route.api, routes, row.compat);
 		models.set(id, {
@@ -180,7 +180,7 @@ function restoreSnapshot(): Catalog {
 	try {
 		if (fs.statSync(FILE).size > MAX_SNAPSHOT_BYTES) return new Map();
 		const saved: unknown = JSON.parse(fs.readFileSync(FILE, "utf-8"));
-		if (record(saved) && saved.version === 1 && record(saved.providers)) {
+		if (isRecord(saved) && saved.version === 1 && isRecord(saved.providers)) {
 			return new Map([...builtins.keys()].flatMap((provider) => {
 				const rows = saved.providers as Record<string, unknown>;
 				const models = Array.isArray(rows[provider]) ? checkedModels(provider, catalogRows(rows[provider])) : [];
