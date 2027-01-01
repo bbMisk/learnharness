@@ -118,6 +118,7 @@ export * from "./side-chat.ts";
 export * from "./demo-document.ts";
 export * from "./fork-config.ts";
 export * from "./model-picker-config.ts"; // FORK
+export * from "./guards.ts"; // FORK
 
 export { IMAGE_MIME, uploadedImageReferences, withoutUploadedImagePaths } from "./upload-images.ts";
 export type { ProjectRecord, ProjectView, ProjectFile, ProjectFolder, ProjectSummary } from './projects.ts';

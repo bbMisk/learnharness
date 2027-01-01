@@ -1,5 +1,5 @@
 import { projectChatGPTModels } from "../core/chatgpt-models.ts";
-import { chatGPTAccountIdOf, formatAccountProvider } from "../core/model-picker-config.ts"; // FORK
+import { accountIdOf, formatAccountProvider } from "../core/model-picker-config.ts"; // FORK
 import type { Model } from "@earendil-works/pi-ai";
 import { onWebSubscriptionPacket, webSubscriptionRequest, webSubscriptionsEnabled } from "./subscription-runtime.ts";
 import type { ChatGPTStatus } from "../core/contracts/chatgpt.ts";
@@ -87,7 +87,7 @@ export function chatGPTConnected(): boolean { const s = chatGPTStatus(); return 
 /** FORK: all connected ChatGPT accounts (for simultaneous multi-account picker). */
 export function chatGPTConnectedAccounts() { const s = chatGPTStatus(); return runtimeConnected() && s.available ? s.accounts.filter((a) => a.connected && a.planEnabled === true) : []; }
 export function chatGPTConnectedForProvider(provider: string): boolean {
- const accountId = chatGPTAccountIdOf(provider);
+ const accountId = accountIdOf("chatgpt", provider);
  if (!accountId) return provider === "chatgpt" && chatGPTConnected();
  return chatGPTConnectedAccounts().some((a) => a.id === accountId);
 }
@@ -110,7 +110,7 @@ export function chatGPTAllModels(): Model<"openai-responses">[] {
 }
 export function chatGPTModel(id: string): Model<"openai-responses"> | undefined { return chatGPTModels().find((m) => m.id === id); }
 export function chatGPTModelForProvider(provider: string, id: string): Model<"openai-responses"> | undefined {
- const accountId = chatGPTAccountIdOf(provider);
+ const accountId = accountIdOf("chatgpt", provider);
  if (!accountId) return provider === "chatgpt" ? chatGPTModel(id) : undefined;
  const state = bridge();
  const list = state.accountModels.get(accountId) ?? (accountId === state.catalogAccount ? state.models : undefined);
@@ -123,7 +123,7 @@ export function chatGPTScope(selectedModelId: string): AdmissionScope {
  return { accountId: state.catalogAccount, epoch: state.stamp.epoch, authorityRevision: state.stamp.authorityRevision, selectedModelId };
 }
 export function chatGPTScopeForProvider(provider: string, selectedModelId: string): AdmissionScope {
- const accountId = chatGPTAccountIdOf(provider);
+ const accountId = accountIdOf("chatgpt", provider);
  if (!accountId) return chatGPTScope(selectedModelId);
  const state = bridge();
  if (!chatGPTConnectedForProvider(provider) || !chatGPTModelForProvider(provider, selectedModelId)) throw new Error("ChatGPT account model catalog is unavailable");
@@ -134,7 +134,7 @@ export function chatGPTScopeCurrent(scope: AdmissionScope): boolean {
  return runtimeConnected() && chatGPTConnected() && scope.accountId === s.catalogAccount && scope.accountId === s.status.activeId && scope.epoch === s.stamp.epoch && scope.authorityRevision === s.stamp.authorityRevision && !!chatGPTModel(scope.selectedModelId);
 }
 export function chatGPTScopeCurrentForProvider(provider: string, scope: AdmissionScope): boolean {
- const accountId = chatGPTAccountIdOf(provider);
+ const accountId = accountIdOf("chatgpt", provider);
  if (!accountId) return chatGPTScopeCurrent(scope);
  const s = bridge();
  return runtimeConnected() && chatGPTConnectedForProvider(provider) && scope.accountId === accountId && scope.epoch === s.stamp.epoch && scope.authorityRevision === s.stamp.authorityRevision && !!chatGPTModelForProvider(provider, scope.selectedModelId);

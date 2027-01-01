@@ -13,24 +13,16 @@
  */
 import { ANTIGRAVITY_PROVIDER, isAgentVersion, sanitizeLevels, sanitizeModelEntry } from "./contracts/antigravity.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
+import { assertNever, isOneOf, isRecord, recordOr } from "./guards.ts";
 
-export const ACCOUNT_PROVIDER_SEP = "@";
+const ACCOUNT_PROVIDER_SEP = "@";
 export const CHATGPT_PROVIDER = "chatgpt";
 export const DEFAULT_ACCOUNT_ID = "default";
 
-export const ACCOUNT_PROVIDER_KINDS = ["claude-code", "antigravity", "chatgpt"] as const;
+const ACCOUNT_PROVIDER_KINDS = ["claude-code", "antigravity", "chatgpt"] as const;
 export type AccountProviderKind = (typeof ACCOUNT_PROVIDER_KINDS)[number];
 
-export const ACCOUNT_BADGE_COLORS = [
-	"purple",
-	"amber",
-	"blue",
-	"emerald",
-	"rose",
-	"cyan",
-	"orange",
-	"slate",
-] as const;
+export const ACCOUNT_BADGE_COLORS = ["purple", "amber", "blue", "emerald", "rose", "cyan", "orange", "slate"] as const;
 
 export type AccountBadgeColor = (typeof ACCOUNT_BADGE_COLORS)[number];
 
@@ -46,30 +38,35 @@ export interface AntigravityAccountModel {
 	defaultLevel?: string;
 }
 
-export interface ProviderAccountSettings {
-	/** Claude Code: custom CLAUDE_CONFIG_DIR (keeps .claude.json and .claude separate). Absent for default account. */
-	configDir?: string;
-	/** Antigravity: isolated --app-data-dir. Absent for default account. */
-	appDataDir?: string;
-	/** Antigravity: last discovered models for non-default instances. */
-	models?: AntigravityAccountModel[];
-	agentVersion?: string;
-	checkedAt?: string;
-	/** ChatGPT: linked OAuth registration ID from electron/chatgpt.cjs. */
-	registrationId?: string;
-}
-
-export interface ProviderAccount {
-	/** Stable identifier ("default" for a provider's built-in primary instance, slug for added instances, or ChatGPT registrationId). */
+interface AccountIdentity {
+	/** "default" for a provider's built-in primary instance, a slug for added instances, or the ChatGPT registration id. */
 	id: string;
-	provider: AccountProviderKind;
-	/** User-facing display name; the 1-letter icon badge is derived from this name. */
+	/** User-facing display name; the 1-letter icon badge is derived from it. */
 	name: string;
-	/** Accent color for the account's icon badge. */
 	accentColor: AccountBadgeColor;
 	enabled: boolean;
-	settings: ProviderAccountSettings;
 }
+
+export interface ClaudeCodeAccount extends AccountIdentity {
+	provider: typeof CLAUDE_CODE_PROVIDER;
+	/** CLAUDE_CONFIG_DIR (keeps .claude.json and .claude separate). Absent only on the default account. */
+	settings: { configDir?: string };
+}
+
+export interface AntigravityAccount extends AccountIdentity {
+	provider: typeof ANTIGRAVITY_PROVIDER;
+	/** Isolated --app-data-dir plus what the last check found. Empty on the default account. */
+	settings: { appDataDir?: string; models?: AntigravityAccountModel[]; agentVersion?: string; checkedAt?: string };
+}
+
+export interface ChatGPTAccount extends AccountIdentity {
+	provider: typeof CHATGPT_PROVIDER;
+	/** Linked OAuth registration id from electron/chatgpt.cjs. */
+	settings: { registrationId?: string };
+}
+
+/** One account instance; `provider` decides which settings it carries. */
+export type ProviderAccount = ClaudeCodeAccount | AntigravityAccount | ChatGPTAccount;
 
 export interface ModelPickerConfig {
 	version: 1;
@@ -82,24 +79,19 @@ export interface ModelPickerConfig {
 	accounts: ProviderAccount[];
 }
 
-export interface ProviderAccountStatus {
-	id: string;
-	provider: AccountProviderKind;
+interface AccountStatusBase {
 	providerId: string;
-	name: string;
 	badge: string;
-	accentColor: AccountBadgeColor;
-	enabled: boolean;
 	isDefault: boolean;
-	settings: ProviderAccountSettings;
-	/** Claude Code: whether configDir exists on disk. */
-	dirExists?: boolean;
-	/** Antigravity: CLI binary installed & discovered model count / live probe state. */
-	installed?: boolean;
-	models?: number;
-	problem?: string;
-	signingIn?: true;
 }
+
+/** An account plus what the server can see of it right now. */
+export type ProviderAccountStatus = AccountStatusBase &
+	(
+		| (ClaudeCodeAccount & { dirExists?: boolean })
+		| (AntigravityAccount & { installed?: boolean; models?: number; problem?: string; signingIn?: true })
+		| ChatGPTAccount
+	);
 
 export interface ModelPickerApiResponse {
 	config: ModelPickerConfig;
@@ -111,7 +103,7 @@ export interface CatalogProviderDisplayMeta {
 	label: string;
 	baseProvider: string;
 	badge?: string;
-	badgeColor?: string;
+	badgeColor?: AccountBadgeColor;
 	accountId?: string;
 }
 
@@ -124,14 +116,12 @@ export interface CatalogPickerPayload {
 
 /** Read fork-attached `picker` metadata from a /api/models catalog payload without modifying upstream ModelCatalogResponse. */
 export function readCatalogPicker(catalog: unknown): CatalogPickerPayload | undefined {
-	if (!catalog || typeof catalog !== "object") return undefined;
-	const picker = (catalog as { picker?: unknown }).picker;
-	if (!picker || typeof picker !== "object") return undefined;
-	return picker as CatalogPickerPayload;
+	const picker = recordOr(catalog).picker;
+	return isRecord(picker) ? (picker as unknown as CatalogPickerPayload) : undefined;
 }
 
 export function isAccountProviderKind(value: unknown): value is AccountProviderKind {
-	return typeof value === "string" && (ACCOUNT_PROVIDER_KINDS as readonly string[]).includes(value);
+	return isOneOf(ACCOUNT_PROVIDER_KINDS, value);
 }
 
 export function parseAccountProvider(provider: string): { base: string; accountId?: string } {
@@ -148,43 +138,24 @@ export function providerIdForAccount(account: Pick<ProviderAccount, "provider" |
 	return formatAccountProvider(account.provider, account.id);
 }
 
+export function baseProviderOf(provider: string): string;
+export function baseProviderOf(provider: string | undefined): string | undefined;
 export function baseProviderOf(provider: string | undefined): string | undefined {
-	if (!provider) return undefined;
-	return parseAccountProvider(provider).base;
+	return provider ? parseAccountProvider(provider).base : undefined;
 }
 
-export function isChatGPTProvider(provider: string | undefined): boolean {
-	return baseProviderOf(provider) === CHATGPT_PROVIDER;
-}
+export const isChatGPTProvider = (provider: string | undefined): boolean => baseProviderOf(provider) === CHATGPT_PROVIDER;
+export const isClaudeCodeProvider = (provider: string | undefined): boolean => baseProviderOf(provider) === CLAUDE_CODE_PROVIDER;
+export const isAntigravityProvider = (provider: string | undefined): boolean => baseProviderOf(provider) === ANTIGRAVITY_PROVIDER;
 
-export function isClaudeCodeProvider(provider: string | undefined): boolean {
-	return baseProviderOf(provider) === CLAUDE_CODE_PROVIDER;
-}
-
-export function isAntigravityProvider(provider: string | undefined): boolean {
-	return baseProviderOf(provider) === ANTIGRAVITY_PROVIDER;
-}
-
-export function chatGPTAccountIdOf(provider: string | undefined): string | undefined {
-	if (!provider) return undefined;
-	const parsed = parseAccountProvider(provider);
-	return parsed.base === CHATGPT_PROVIDER ? parsed.accountId : undefined;
-}
-
-export function claudeCodeAccountIdOf(provider: string | undefined): string | undefined {
-	if (!provider) return undefined;
-	const parsed = parseAccountProvider(provider);
-	return parsed.base === CLAUDE_CODE_PROVIDER ? parsed.accountId : undefined;
-}
-
-export function antigravityAccountIdOf(provider: string | undefined): string | undefined {
-	if (!provider) return undefined;
-	const parsed = parseAccountProvider(provider);
-	return parsed.base === ANTIGRAVITY_PROVIDER ? parsed.accountId : undefined;
+/** The account half of an account-scoped provider id, when it belongs to `kind`. */
+export function accountIdOf(kind: AccountProviderKind, provider: string | undefined): string | undefined {
+	const parsed = parseAccountProvider(provider ?? "");
+	return parsed.base === kind ? parsed.accountId : undefined;
 }
 
 export function isBadgeColor(value: unknown): value is AccountBadgeColor {
-	return typeof value === "string" && (ACCOUNT_BADGE_COLORS as readonly string[]).includes(value);
+	return isOneOf(ACCOUNT_BADGE_COLORS, value);
 }
 
 /** Derive the single-character badge letter directly from the account's display name (matching T3 Code). */
@@ -196,29 +167,21 @@ export function badgeLetterFromName(name: string, fallbackIndex = 0): string {
 export function defaultBadgeFor(name: string, index = 0): { badge: string; color: AccountBadgeColor } {
 	return {
 		badge: badgeLetterFromName(name, index),
-		color: ACCOUNT_BADGE_COLORS[Math.abs(index) % ACCOUNT_BADGE_COLORS.length]!,
+		color: ACCOUNT_BADGE_COLORS[Math.abs(index) % ACCOUNT_BADGE_COLORS.length] ?? "purple",
 	};
 }
 
-export function isValidAccountId(id: string): boolean {
-	return /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id);
-}
+const isValidAccountId = (id: string): boolean => /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id);
 
-export function slugifyAccountId(name: string, existing?: Iterable<string>): string {
-	const taken = new Set([...(existing ?? []), DEFAULT_ACCOUNT_ID]);
-	const raw = name
-		.trim()
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.slice(0, 28);
-	const base = raw || "account";
-	if (!taken.has(base)) return base;
-	for (let i = 2; i < 1000; i++) {
-		const candidate = `${base.slice(0, 28 - String(i).length - 1)}-${i}`;
+export function slugifyAccountId(name: string, existing: Iterable<string> = []): string {
+	const taken = new Set([...existing, DEFAULT_ACCOUNT_ID]);
+	const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28) || "account";
+	if (!taken.has(slug)) return slug;
+	// At most taken.size ids can collide, so this always ends.
+	for (let i = 2; ; i++) {
+		const candidate = `${slug.slice(0, 28 - String(i).length - 1)}-${i}`;
 		if (!taken.has(candidate)) return candidate;
 	}
-	return `${base.slice(0, 20)}-${Date.now().toString(36).slice(-6)}`;
 }
 
 const MAX_FAVORITES = 100;
@@ -232,137 +195,102 @@ function sanitizeString(raw: unknown, maxLen: number): string | undefined {
 	return trimmed.slice(0, maxLen);
 }
 
-function sanitizeAccountModels(raw: unknown): AntigravityAccountModel[] {
-	if (!Array.isArray(raw)) return [];
-	const seen = new Set<string>();
-	return raw
-		.flatMap((entry): AntigravityAccountModel[] => {
-			const value = typeof entry === "object" && entry !== null ? (entry as Record<string, unknown>) : {};
-			const model = sanitizeModelEntry(value.id, value.name);
-			if (!model || seen.has(model.id)) return [];
-			seen.add(model.id);
-			const levels = sanitizeLevels(value.levels);
-			const defaultLevel = typeof value.defaultLevel === "string" && levels.includes(value.defaultLevel) ? value.defaultLevel : undefined;
-			return [{ id: model.id, name: model.name, levels, ...(defaultLevel ? { defaultLevel } : {}) }];
-		})
-		.slice(0, MAX_MODELS);
-}
-
-function sanitizeStringListMap(raw: unknown): Record<string, string[]> {
-	const out: Record<string, string[]> = {};
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-	for (const [rawProvider, rawIds] of Object.entries(raw as Record<string, unknown>)) {
-		const provider = sanitizeString(rawProvider, 128);
-		if (!provider || provider.includes(":") || !Array.isArray(rawIds)) continue;
-		const seen = new Set<string>();
-		const ids: string[] = [];
-		for (const rawId of rawIds) {
-			const id = sanitizeString(rawId, 256);
-			if (!id || seen.has(id)) continue;
-			seen.add(id);
-			ids.push(id);
-		}
-		if (ids.length > 0) {
-			Object.defineProperty(out, provider, { value: ids, enumerable: true, configurable: true, writable: true });
-		}
+/** Entries of an untrusted array: parsed, invalid ones dropped, first of each key kept. */
+function sanitizeList<T>(raw: unknown, max: number, keyOf: (item: T) => string, parse: (item: unknown, index: number) => T | undefined): T[] {
+	const out = new Map<string, T>();
+	for (const item of Array.isArray(raw) ? raw : []) {
+		const parsed = parse(item, out.size);
+		if (parsed === undefined || out.has(keyOf(parsed))) continue;
+		out.set(keyOf(parsed), parsed);
+		if (out.size >= max) break;
 	}
-	return out;
+	return [...out.values()];
 }
 
-export function emptyModelPickerConfig(): ModelPickerConfig {
-	return {
-		version: 1,
-		favorites: [],
-		hiddenModels: {},
-		modelOrder: {},
-		accounts: [],
-	};
+function sanitizeAccountModel(raw: unknown): AntigravityAccountModel | undefined {
+	const value = recordOr(raw);
+	const model = sanitizeModelEntry(value.id, value.name);
+	if (!model) return undefined;
+	const levels = sanitizeLevels(value.levels);
+	const defaultLevel = levels.find((level) => level === value.defaultLevel);
+	return { id: model.id, name: model.name, levels, ...(defaultLevel ? { defaultLevel } : {}) };
+}
+
+/** Provider ids never contain ":" (it separates provider from model). */
+function sanitizeProviderId(raw: unknown): string | undefined {
+	const provider = sanitizeString(raw, 128);
+	return provider?.includes(":") ? undefined : provider;
+}
+
+export function sanitizeFavorites(raw: unknown): FavoriteModel[] {
+	return sanitizeList(raw, MAX_FAVORITES, (f) => `${f.provider}:${f.id}`, (item) => {
+		const entry = recordOr(item);
+		const provider = sanitizeProviderId(entry.provider);
+		const id = sanitizeString(entry.id, 256);
+		return provider && id ? { provider, id } : undefined;
+	});
+}
+
+export function sanitizeStringListMap(raw: unknown): Record<string, string[]> {
+	// fromEntries defines own properties, so a "__proto__" key stays data.
+	return Object.fromEntries(
+		Object.entries(recordOr(raw)).flatMap(([rawProvider, rawIds]) => {
+			const provider = sanitizeProviderId(rawProvider);
+			const ids = sanitizeList<string>(rawIds, Infinity, (id) => id, (id) => sanitizeString(id, 256));
+			return provider && ids.length > 0 ? [[provider, ids]] : [];
+		}),
+	);
+}
+
+/** Undefined for a malformed entry, and for an added CLI instance without its folder. */
+function sanitizeAccount(raw: unknown, index: number): ProviderAccount | undefined {
+	const a = recordOr(raw);
+	const id = typeof a.id === "string" ? a.id.trim() : "";
+	const name = sanitizeString(a.name, 80);
+	if (!isAccountProviderKind(a.provider) || !isValidAccountId(id) || !name) return undefined;
+	const accentColor = isBadgeColor(a.accentColor) ? a.accentColor : defaultBadgeFor(name, index).color;
+	const identity = { id, name, accentColor, enabled: a.enabled !== false };
+	const isDefault = id === DEFAULT_ACCOUNT_ID;
+	const settings = recordOr(a.settings);
+	switch (a.provider) {
+		case CLAUDE_CODE_PROVIDER: {
+			const configDir = sanitizeString(settings.configDir, 1024);
+			if (!configDir && !isDefault) return undefined;
+			return { ...identity, provider: a.provider, settings: configDir ? { configDir } : {} };
+		}
+		case ANTIGRAVITY_PROVIDER: {
+			const appDataDir = sanitizeString(settings.appDataDir, 1024);
+			if (isDefault) return { ...identity, provider: a.provider, settings: appDataDir ? { appDataDir } : {} };
+			if (!appDataDir) return undefined;
+			const { agentVersion, checkedAt } = settings;
+			return {
+				...identity,
+				provider: a.provider,
+				settings: {
+					appDataDir,
+					models: sanitizeList(settings.models, MAX_MODELS, (m) => m.id, sanitizeAccountModel),
+					...(isAgentVersion(agentVersion) ? { agentVersion } : {}),
+					...(typeof checkedAt === "string" && !Number.isNaN(Date.parse(checkedAt)) ? { checkedAt } : {}),
+				},
+			};
+		}
+		case CHATGPT_PROVIDER: {
+			const registrationId = sanitizeString(settings.registrationId, 128) ?? (isDefault ? undefined : id);
+			return { ...identity, provider: a.provider, settings: registrationId ? { registrationId } : {} };
+		}
+		default:
+			return assertNever(a.provider);
+	}
 }
 
 export function sanitizeModelPickerConfig(raw: unknown): ModelPickerConfig {
-	const rec = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-
-	// Favorites
-	const favSeen = new Set<string>();
-	const favorites: FavoriteModel[] = [];
-	if (Array.isArray(rec.favorites)) {
-		for (const item of rec.favorites) {
-			if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-			const entry = item as Record<string, unknown>;
-			const provider = sanitizeString(entry.provider, 128);
-			const id = sanitizeString(entry.id, 256);
-			if (!provider || !id || provider.includes(":")) continue;
-			const key = `${provider}:${id}`;
-			if (favSeen.has(key)) continue;
-			favSeen.add(key);
-			favorites.push({ provider, id });
-			if (favorites.length >= MAX_FAVORITES) break;
-		}
-	}
-
-	const hiddenModels = sanitizeStringListMap(rec.hiddenModels);
-	const modelOrder = sanitizeStringListMap(rec.modelOrder);
-
-	// Unified accounts
-	const accSeen = new Set<string>();
-	const accounts: ProviderAccount[] = [];
-	if (Array.isArray(rec.accounts)) {
-		for (const item of rec.accounts) {
-			if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-			const a = item as Record<string, unknown>;
-			if (!isAccountProviderKind(a.provider)) continue;
-			const id = typeof a.id === "string" ? a.id.trim() : "";
-			const name = sanitizeString(a.name, 80);
-			if (!isValidAccountId(id) || !name) continue;
-			const uniqueKey = `${a.provider}:${id}`;
-			if (accSeen.has(uniqueKey)) continue;
-			accSeen.add(uniqueKey);
-			const rawSettings =
-				a.settings && typeof a.settings === "object" && !Array.isArray(a.settings)
-					? (a.settings as Record<string, unknown>)
-					: {};
-			const settings: ProviderAccountSettings = {};
-			if (a.provider === CLAUDE_CODE_PROVIDER) {
-				const configDir = sanitizeString(rawSettings.configDir, 1024);
-				if (configDir) settings.configDir = configDir;
-				else if (id !== DEFAULT_ACCOUNT_ID) continue; // non-default Claude Code accounts require a configDir
-			} else if (a.provider === ANTIGRAVITY_PROVIDER) {
-				const appDataDir = sanitizeString(rawSettings.appDataDir, 1024);
-				if (appDataDir) settings.appDataDir = appDataDir;
-				else if (id !== DEFAULT_ACCOUNT_ID) continue; // non-default Antigravity accounts require an appDataDir
-				if (id !== DEFAULT_ACCOUNT_ID) {
-					settings.models = sanitizeAccountModels(rawSettings.models);
-					const agentVersion = isAgentVersion(rawSettings.agentVersion) ? rawSettings.agentVersion : undefined;
-					if (agentVersion) settings.agentVersion = agentVersion;
-					const checkedAt =
-						typeof rawSettings.checkedAt === "string" && !Number.isNaN(Date.parse(rawSettings.checkedAt))
-							? rawSettings.checkedAt
-							: undefined;
-					if (checkedAt) settings.checkedAt = checkedAt;
-				}
-			} else if (a.provider === CHATGPT_PROVIDER) {
-				const registrationId = sanitizeString(rawSettings.registrationId, 128) ?? (id !== DEFAULT_ACCOUNT_ID ? id : undefined);
-				if (registrationId) settings.registrationId = registrationId;
-			}
-			const fallback = defaultBadgeFor(name, accounts.length);
-			accounts.push({
-				id,
-				provider: a.provider,
-				name,
-				accentColor: isBadgeColor(a.accentColor) ? a.accentColor : fallback.color,
-				enabled: a.enabled !== false,
-				settings,
-			});
-			if (accounts.length >= MAX_ACCOUNTS) break;
-		}
-	}
-
+	const rec = recordOr(raw);
 	return {
 		version: 1,
-		favorites,
-		hiddenModels,
-		modelOrder,
-		accounts,
+		favorites: sanitizeFavorites(rec.favorites),
+		hiddenModels: sanitizeStringListMap(rec.hiddenModels),
+		modelOrder: sanitizeStringListMap(rec.modelOrder),
+		accounts: sanitizeList(rec.accounts, MAX_ACCOUNTS, (a) => `${a.provider}:${a.id}`, sanitizeAccount),
 	};
 }
 
@@ -376,17 +304,9 @@ export function isModelVisible(config: Pick<ModelPickerConfig, "hiddenModels">, 
 
 /** Sort a provider's models according to the user's custom modelOrder; unordered/new models follow in original order. */
 export function sortModelsByOrder<T extends { id: string }>(models: readonly T[], order: readonly string[] | undefined): T[] {
-	if (!order || order.length === 0) return [...models];
-	const rank = new Map<string, number>();
-	order.forEach((id, idx) => rank.set(id, idx));
-	return [...models].sort((a, b) => {
-		const ra = rank.get(a.id);
-		const rb = rank.get(b.id);
-		if (ra !== undefined && rb !== undefined) return ra - rb;
-		if (ra !== undefined) return -1;
-		if (rb !== undefined) return 1;
-		return 0;
-	});
+	const rank = new Map(order?.map((id, index) => [id, index]));
+	const rankOf = (model: T) => rank.get(model.id) ?? order?.length ?? 0;
+	return models.toSorted((a, b) => rankOf(a) - rankOf(b));
 }
 
 export function isModelFavorited(config: Pick<ModelPickerConfig, "favorites">, provider: string, id: string): boolean {
@@ -394,9 +314,8 @@ export function isModelFavorited(config: Pick<ModelPickerConfig, "favorites">, p
 }
 
 export function toggleFavorite(favorites: readonly FavoriteModel[], provider: string, id: string): FavoriteModel[] {
-	const exists = favorites.some((f) => f.provider === provider && f.id === id);
-	if (exists) return favorites.filter((f) => !(f.provider === provider && f.id === id));
-	return [...favorites, { provider, id }];
+	const rest = favorites.filter((f) => f.provider !== provider || f.id !== id);
+	return rest.length < favorites.length ? rest : [...favorites, { provider, id }];
 }
 
 /**
