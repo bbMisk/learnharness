@@ -11,6 +11,7 @@ import { useSessionOverlay } from "@/components/session-overlay";
 import { ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Button } from "@/components/ui/button";
 import { useIsoLayoutEffect } from "@/components/use-iso-layout-effect";
+import { DockInputView, dockInputOf, dockMode, useDockReaders, useDockViewReader, type DockOverlayProps } from "@/components/dock-input";
 import { dockStateKey } from "@/components/dock-state-key";
 import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
 import { createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
@@ -19,22 +20,14 @@ import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type Qu
 import { useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { composingQuestionKey, pluginQuestionKeySuppressed } from "@/components/plugin-question-keys";
-import { PluginQuestionDock } from "@/components/plugin-question-dock";
-import { PluginProblemDock, type PluginProblemDockProps } from "@/components/plugin-problem-dock";
-import type { PrepareBuiltinSubmission, PreparePluginQuestionSubmission, PrepareThinkingSubmission } from "@/components/plugin-submission-adapters";
-import type { NativeQuestionViewState, SessionInputViewReader, SessionViewTargets, ViewReaderRef } from "@/components/session-view-readers";
-import type { PluginQuestionDraft } from "@/components/session-core";
-import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
+import { QueuedSteersBody } from "@/components/queued-steers";
 import { finishDictation } from "@/components/dictation";
-import { QuestionDock } from "@/components/question-dock";
-import { PracticeDock } from "@/components/practice-dock";
 import { MARGIN_MIN_W, dockFlank, roomLane } from "@/components/dock-flank";
 import { rememberRevealed, wasRevealed } from "@/components/revealed-questions";
 import { useHydrated } from "@/components/use-hydrated";
 import { rememberDockFolded, restoresReadingPosition, savedDockReserve } from "@/components/session-navigation";
 import { ReadingThinkingField } from "@/components/reading-thinking";
 import { pluginQuestionOccurrenceKey } from "@/src/core";
-import type { ChatInput, pendingQuestionOf, Phase3, PluginQuestionSnapshot, PluginSessionViewInput, PluginSubmissionOccurrence, QuestionAnswerData, QuestionData, QuestionFormDraft } from "@/src/core";
 
 /** The dock column: narrower than the transcript, ~46rem centered. */
 const DOCK = "mx-auto w-full max-w-[46rem] px-4";
@@ -105,128 +98,22 @@ export function shouldStampGeometryMute(nextH: number, prevH: number, pending: b
  * Plugin-posed questions and problems own the band like built-in ones; the
  * view readers expose the mounted inputs to plugin actions (read-only).
  */
-export function DockOverlay({
-	viewReader, viewTargets, unavailableOccurrence,
-	pending,
-	onPrepareBuiltin, onBuiltinPendingInput, onPrepareThinking, pendingThinkingInput, onPreparePluginQuestion, preparing, preparationStatus,
-	pluginQuestion, pluginDraft, pluginAvailable, pluginReady, onPluginMicAvailable, onPluginSend, onPluginDismiss, unreadablePlugin, reconciliation, onRetrySync,
-	initialQuestionDraft,
-	onSaveQuestionDraft,
-	workingRef,
-	practice, pluginPractice,
-	chatId,
-	compactionRunning,
-	onSubmitThinking,
-	teachingCheck,
-	requiresReveal,
-	showReadingThinking,
-	readingThinking,
-	readingThinkingRevision,
-	onReadingThinking,
-	phase,
-	composer,
-	onSubmitAnswer,
-	footer,
-	onReserve,
-	onBlockHeight,
-	room,
-	plan,
-	dictationCancel,
-	setupCta,
-	queuedSteers,
-	checkEscRef,
-}: {
-	viewReader?: SessionInputViewReader;
-	viewTargets?: SessionViewTargets;
-	unavailableOccurrence?: PluginSubmissionOccurrence;
-	pending: ReturnType<typeof pendingQuestionOf>;
-	onPrepareBuiltin: PrepareBuiltinSubmission;
-	onBuiltinPendingInput: (question: QuestionData) => boolean;
-	onPrepareThinking: PrepareThinkingSubmission;
-	pendingThinkingInput: boolean;
-	onPreparePluginQuestion: PreparePluginQuestionSubmission;
-	/** A submission is being prepared (plugin interceptors): submits wait. */
-	preparing: boolean;
-	/** The preparation failure line, shown at the top of the shell. */
-	preparationStatus: React.ReactNode;
-	/** A pending plugin-posed question owns the band instead of `pending`. */
-	pluginQuestion?: PluginQuestionSnapshot;
-	pluginDraft?: PluginQuestionDraft;
-	pluginAvailable: boolean;
-	pluginReady: boolean;
-	onPluginMicAvailable(available: boolean): void;
-	onPluginSend(input: ChatInput): Promise<boolean>;
-	onPluginDismiss(): Promise<void>;
-	/** A plugin question whose renderer or record can't be read: the band
-	 *  says so and offers the dismissal. */
-	unreadablePlugin: boolean;
-	reconciliation: "ready" | "syncing" | "failed";
-	onRetrySync(): void;
-	initialQuestionDraft?: QuestionFormDraft;
-	onSaveQuestionDraft: (draft: QuestionFormDraft) => void;
-	/** The dock's current unsubmitted working, for the side thread. */
-	workingRef?: { current: string };
-	/** Compaction running for this chat: the docks' submit affordance gate
-	 *  (the server's registry is the real one). */
-	compactionRunning: boolean;
-	/** The active practice problem {toolCallId, input}: owns the dock like a
-	 *  pending question (the composer is replaced); null in teaching sessions. */
-	practice: { toolCallId: string; input: unknown } | null;
-	/** The active problem is plugin-posed: its own dock replaces the practice dock. */
-	pluginPractice?: Omit<PluginProblemDockProps, "expanded" | "onExpand">;
-	/** The chat (plugin docks mount their renderers against it). */
-	chatId: string;
-	/** The practice dock's send lane. */
-	onSubmitThinking: (text: string) => void;
-	/** Teach-phase check: keeps the optional reading-notes field. */
-	teachingCheck: boolean;
-	/** The check arrives collapsed behind the reveal button (Settings → Reveal questions). */
-	requiresReveal: boolean;
-	showReadingThinking: boolean;
-	/** The reading-thinking draft, owned by Chat so the submit and dismissal
-	 *  seams (outside this overlay) can merge it. */
-	readingThinking: string;
-	readingThinkingRevision: number;
-	onReadingThinking: (v: string) => void;
-	/** Session phase at the pending question — scales the thinking field. */
-	phase: Phase3;
-	composer: React.ReactNode;
-	onSubmitAnswer: (output: QuestionAnswerData) => void;
-	/** The stats row beneath the composer/question shell (Chat's StatsBar):
-	 *  placed here, outside the morphing shell; its behavior is its own. */
-	footer: React.ReactNode;
-	/** Reports the dock's settled height (block + gradient); Chat's
-	 *  dockReserve feeds the transcript's spacer from it. */
-	onReserve: (h: number) => void;
-	/** The block's current height (no gradient), shrinks included: the pin drawer stops above it. */
-	onBlockHeight?: (h: number) => void;
-	/** The progress card's make-room padding (lessonTrackerRoom's `dock`):
-	 *  centres the dock on the narrowed column while the card shows on a wide
-	 *  session area; "" otherwise. */
-	room: string;
-	/** The plan marginalia's content (the bare diagram) — rendered only
-	 *  while a question owns the band. Null until a plan exists. */
-	plan?: React.ReactNode;
-	/** Esc in a pending question's field stops dictation (the strip is the
-	 *  stats bar's; the stop belongs to the page-owned hook, threaded down). */
-	dictationCancel?: () => void;
-	/** The queued-steer indicator's lines, already filtered by
-	 *  visibleQueuedSteers (only undrained steers). */
-	queuedSteers: QueuedSteerLine[];
-	/** The setup CTA (or plan-accept bar) shown above the composer. */
-	setupCta?: React.ReactNode;
-	/** Chat's layered Esc: holds the collapse while an opened teach check is
-	 *  showing, so Esc steps it back to its bar before the dismiss confirm. */
-	checkEscRef?: React.RefObject<(() => void) | null>;
-}) {
+export function DockOverlay(props: DockOverlayProps) {
+	const {
+	viewReader, viewTargets, unavailableOccurrence, pending, pluginQuestion, reconciliation, onRetrySync, preparationStatus,
+	teachingCheck, requiresReveal, showReadingThinking, readingThinking, readingThinkingRevision, onReadingThinking,
+	footer, onReserve, onBlockHeight, room, plan, dictationCancel, setupCta, queuedSteers, checkEscRef,
+	} = props;
 	const controller = useOptionalInteractionLayers();
 	const { isAtBottom, scrollToBottom, scrollRef } = useStickToBottomContext();
 	const overlay = useSessionOverlay();
-	// The question that owns the band: a plugin-posed one, an unreadable
-	// plugin one, or the built-in pending call.
-	const pendingId = pluginQuestion ? pluginQuestionOccurrenceKey(pluginQuestion.occurrence) : unreadablePlugin ? "unreadable-plugin-question" : pending?.key ?? null;
-	const questionOwnsDock = !!pending || !!pluginQuestion || unreadablePlugin;
-	const ownsDock = questionOwnsDock || !!practice;
+	const input = dockInputOf(props);
+	const mode = dockMode(input);
+	const pendingId = "questionId" in input ? input.questionId : null;
+	const questionOwnsDock = pendingId !== null;
+	const ownsDock = input.kind !== "composer";
+	// A question the learner can answer (not an unreadable plugin record).
+	const answerable = !!pending || !!pluginQuestion;
 	// Render-fresh bottom state: the arrival block below reads it during
 	// render. Assigned per render like the other refs below.
 	const atBottomRef = useRef(isAtBottom);
@@ -263,12 +150,7 @@ export function DockOverlay({
 
 	const initialPendingRef = useRef(pendingId);
 	const readingInputRef = useRef<HTMLDivElement>(null);
-	// Plain objects, not useRef: each carries a `changed` hook as well, and a
-	// dev-mode ref object is sealed.
-	const [nativeViewReader] = useState<ViewReaderRef<NativeQuestionViewState>>(() => ({ current: null }));
-	const [practiceViewReader] = useState<ViewReaderRef<string>>(() => ({ current: null }));
-	const [customViewReader] = useState<ViewReaderRef<{ available: boolean }>>(() => ({ current: null }));
-	nativeViewReader.changed = practiceViewReader.changed = customViewReader.changed = viewReader?.changed;
+	const readers = useDockReaders(viewReader);
 
 	// Question arrival state, applied during render, before the first paint.
 	// A stale expanded=true from the previous question would paint one frame
@@ -328,33 +210,8 @@ export function DockOverlay({
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const shellRef = useRef<HTMLDivElement>(null);
 	const contentRef = useRef<HTMLDivElement>(null);
-	const mode = pluginQuestion ? `plugin-question:${pendingId}` : unreadablePlugin ? "unreadable-plugin-question" : pending
-		? `question:${pending.key}`
-		: practice
-			? `practice:${pluginPractice?.snapshot.problemId ?? practice.toolCallId}`
-			: "chat";
-
-	// The plugin view reader: what the mounted input holds right now, read at
-	// click time by plugin actions (never a second state model).
-	useLayoutEffect(() => {
-		if (!viewReader || !viewTargets) return;
-		const read = (): PluginSessionViewInput => {
-			if (pluginQuestion && pluginDraft && viewTargets.pluginQuestion) return { ...viewTargets.pluginQuestion, input: pluginQuestion.input, expanded, revealed: !revealPending,
-				available: customViewReader.current?.().available ?? false, draft: pluginDraft };
-			if (unreadablePlugin) return { type: "unavailable", ...(unavailableOccurrence ? { occurrence: unavailableOccurrence } : {}), expanded, revealed: !revealPending };
-			if (pending) {
-				const state = nativeViewReader.current?.();
-				const target = state && state.question.id === pending.toolCallId ? viewTargets.answer(state.question) : undefined;
-				return target && state ? { ...target, expanded, revealed: !revealPending, available: true, draft: { ...state.draft, readingThinking } }
-					: { type: "unavailable", occurrence: { messageId: pending.messageId, contentIndex: pending.contentIndex, toolCallId: pending.toolCallId, toolName: pending.tool }, expanded, revealed: !revealPending };
-			}
-			if (pluginPractice && viewTargets.pluginProblem) return { ...viewTargets.pluginProblem, input: pluginPractice.snapshot.input, expanded,
-				available: customViewReader.current?.().available ?? false, draft: pluginPractice.draft };
-			if (practice && viewTargets.thinking) return { ...viewTargets.thinking, expanded, draft: { thinking: practiceViewReader.current?.() ?? "" } };
-			return viewTargets.text;
-		};
-		viewReader.current = read;
-		return () => { if (viewReader.current === read) viewReader.current = null; };
+	useDockViewReader({
+		viewReader, viewTargets, input, readers, expanded, revealed: !revealPending, readingThinking,
 	});
 	const unavailableViewKey = unavailableOccurrence ? pluginQuestionOccurrenceKey(unavailableOccurrence) : "";
 	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, mode, expanded, revealPending, readingThinking, unavailableViewKey]);
@@ -406,7 +263,7 @@ export function DockOverlay({
 	// the composer keep the default 46rem. The request carries only
 	// geometry/font inputs, never typing state.
 	const { appearance } = useAppearance();
-	const adaptive = appearance.adaptiveQuestions && !!pending && !pluginQuestion && !unreadablePlugin;
+	const adaptive = appearance.adaptiveQuestions && input.kind === "question";
 	const blockW = blockBox.width;
 	// The dock centers in the block's content box (the make-room padding).
 	// The room mirrors the column's box in the area (globals.css
@@ -588,7 +445,7 @@ export function DockOverlay({
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [questionOwnsDock, expanded, controller]);
-	const checkCollapsible = (!!pending || !!pluginQuestion) && requiresReveal && expanded;
+	const checkCollapsible = answerable && requiresReveal && expanded;
 	const refocusOnFoldRef = useRef(false);
 	useEffect(() => {
 		if (!checkEscRef || !checkCollapsible) return;
@@ -718,7 +575,7 @@ export function DockOverlay({
 					    waits. It claims dictated speech until the learner reveals a
 					    collapsed check (the dock reclaims it then), and is sent with
 					    the check answer. */}
-					{(pending || pluginQuestion) && teachingCheck && showReadingThinking && (
+					{answerable && teachingCheck && showReadingThinking && (
 						<ReadingThinkingField
 							key={pending?.toolCallId ?? pendingId ?? undefined}
 							inputRef={readingInputRef}
@@ -748,60 +605,15 @@ export function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
-							{pluginQuestion && pluginDraft ? (
-								<PluginQuestionDock viewReader={customViewReader} snapshot={pluginQuestion} chatId={chatId} draft={pluginDraft} expanded={expanded} reveal={revealPending} onExpand={expandAndReveal} ready={pluginReady} available={pluginAvailable} reconciliation={reconciliation} readingRef={readingInputRef} onMicAvailable={onPluginMicAvailable} send={onPluginSend} dismiss={onPluginDismiss} prepareSubmission={onPreparePluginQuestion} />
-							) : unreadablePlugin ? (
-								<div className="px-4 py-3">
-									{reconciliation === "syncing" && <p role="status" className="text-sm text-muted-foreground">Preparing question…</p>}
-									{reconciliation === "ready" && <><p role="status" className="text-sm text-muted-foreground">Question unavailable</p><Button type="button" variant="ghost" disabled={!pluginReady} onClick={() => { void finishDictation().then(onPluginDismiss); }}>Dismiss question</Button></>}
-								</div>
-							) : pending ? (
-								<QuestionDock
-									viewReader={nativeViewReader}
-									toolName={pending.tool as "quiz" | "probe" | "ask_user_question" | "explain" | "recall"}
-									toolCallId={pending.toolCallId}
-									input={pending.input as never}
-									expanded={expanded}
-									reveal={revealPending}
-									phase={phase}
-									onExpand={expandAndReveal}
-									onSubmit={onSubmitAnswer}
-									onPrepareSubmission={onPrepareBuiltin}
-									hasPendingInput={onBuiltinPendingInput}
-									preparing={preparing}
-									initialDraft={initialQuestionDraft}
-									onSaveDraft={onSaveQuestionDraft}
-									workingRef={workingRef}
-									onEscape={dictationCancel}
-									dictationClaim={!revealPending || !showReadingThinking}
-									attachmentsUploading={readingUploading}
-									compactionRunning={compactionRunning}
-									layoutRequest={layoutRequest}
-									onLayout={setQuestionLayout}
-								/>
-							) : pluginPractice ? (
-								<PluginProblemDock {...pluginPractice} viewReader={customViewReader} expanded={expanded} onExpand={() => { setExpanded(true); void suppressFoldDuringReveal(); }} />
-							) : practice ? (
-								<PracticeDock
-									key={hydrated ? practice.toolCallId : `${practice.toolCallId}:server`}
-									viewReader={practiceViewReader}
-									problemCallId={practice.toolCallId}
-									input={practice.input as { statement: string }}
-									expanded={expanded}
-									onExpand={() => {
-										setExpanded(true);
-										void suppressFoldDuringReveal();
-									}}
-									onSubmit={onSubmitThinking}
-									onPrepareSubmission={onPrepareThinking}
-									hasPendingInput={pendingThinkingInput}
-									preparing={preparing}
-									onEscape={dictationCancel}
-									compactionRunning={compactionRunning}
-								/>
-							) : (
-								composer
-							)}
+							<DockInputView
+								input={input} dock={props} readers={readers} expanded={expanded} revealPending={revealPending} hydrated={hydrated}
+								readingRef={readingInputRef} readingUploading={readingUploading} layoutRequest={layoutRequest} onLayout={setQuestionLayout}
+								onReveal={expandAndReveal}
+								onExpand={() => {
+									setExpanded(true);
+									void suppressFoldDuringReveal();
+								}}
+							/>
 						</div>
 					</div>
 					</div>
@@ -824,7 +636,7 @@ export function DockOverlay({
 				    is the canvas). Folding the dock fades and blurs it out. The box
 				    shrinks with the flank; below MARGIN_MIN_W it fades rather than
 				    unmounting mid-question. Click opens the popup. */}
-				{(pending || pluginQuestion) && plan && (
+				{answerable && plan && (
 					<Hint label="Open the full plan" side="bottom">
 <button
 						type="button"
