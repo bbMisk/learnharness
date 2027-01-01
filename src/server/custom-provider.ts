@@ -21,13 +21,14 @@ import {
 	type CustomModel,
 	type CustomModelOverride,
 } from "../core/settings.ts";
-import { isRecord } from "../core/guards.ts";
 
 
 /** Placeholder bearer for keyless endpoints (the OpenAI client needs *a* key). */
 const KEYLESS_PLACEHOLDER = "not-needed";
 
 /** Narrow an unknown to a plain object (not null, not an array). */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Install the sole custom source: donor settings + explicit authentication.
  * Publication captures a consistent snapshot; an already-started operation
@@ -94,9 +95,9 @@ export function buildOpenAiCompatibleProvider(input: {
 	overrides?: Record<string, CustomModelOverride>;
 	/** Already resolved for this publication; absent means explicit keyless. */
 	apiKey?: string;
-}): Provider {
+}): Provider<Api> {
 	const overrides = input.overrides ?? {};
-	return createProvider({
+	return createProvider<Api>({
 		id: CUSTOM_PROVIDER.id,
 		name: CUSTOM_PROVIDER.label,
 		baseUrl: input.baseUrl,

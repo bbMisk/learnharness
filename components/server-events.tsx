@@ -46,7 +46,7 @@ export function openEventsChannel(): NotifySource {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let closed = false;
 	let es: EventSource;
-	const listen = (name: string, cb: (data: string) => void) => es.addEventListener(name, (ev) => cb((ev).data));
+	const listen = (name: string, cb: (data: string) => void) => es.addEventListener(name, (ev) => cb((ev as MessageEvent).data));
 	const connect = () => {
 		es = new EventSource("/api/events");
 		es.onopen = () => {

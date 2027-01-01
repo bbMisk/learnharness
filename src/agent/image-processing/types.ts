@@ -32,6 +32,4 @@ export type ProcessImageResult = {
 	message: string;
 };
 
-/** Imported by mime.d.mts, which the dead-code check does not read.
- *  @public */
 export type SupportedImageMimeType = "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/bmp";

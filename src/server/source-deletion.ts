@@ -74,7 +74,7 @@ function parseFolderDeletionScope(raw: unknown): FolderDeletionScope {
 	const r = raw as Record<string, unknown>;
 	const ids = (value: unknown): string[] => {
 		if (!Array.isArray(value) || !value.every((id) => typeof id === "string" && id.length > 0)) throw invalid();
-		return [...(value as string[])].sort();
+		return [...value].sort();
 	};
 	if (r.parentId !== null && (typeof r.parentId !== "string" || !r.parentId)) throw invalid();
 	return { parentId: r.parentId, folderIds: ids(r.folderIds), chatIds: ids(r.chatIds), noteIds: ids(r.noteIds) };

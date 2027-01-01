@@ -130,7 +130,7 @@ export class PluginQuestionLedger {
 		if (original.type === "message_start" || original.type === "message_update" || original.type === "message_end") {
 			if (this.isAcknowledgment(original.message)) return undefined;
 			const e = mapped as typeof original;
-			return { ...e, message: this.decorate(original.message, e.message, false) };
+			return { ...e, message: this.decorate(original.message, e.message, false) } as AgentEvent;
 		}
 		if (original.type === "turn_end" && mapped.type === "turn_end") return {
 			...mapped, message: this.decorate(original.message, mapped.message, false),

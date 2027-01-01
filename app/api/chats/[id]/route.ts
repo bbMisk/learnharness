@@ -1,4 +1,4 @@
-import { projectStore, setChatOrganization, chatExists, chatHeader, compactionInFlight, deleteChatSession, getChat, isTurnRunning, sessionCoverage, sessionCost, stores, turnFailure, pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, type QuestionTypeResolver, getPluginQuestionTypeResolver, getPluginHost, pluginProblemAvailabilityOf, type ProblemTypeResolver } from "@/src/server";
+import { projectStore, setChatOrganization, chatExists, chatHeader, compactionInFlight, deleteChatSession, getChat, isTurnRunning, sessionCoverage, sessionCost, stores, turnFailure, type ChatDeleteMode, pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, type QuestionTypeResolver, getPluginQuestionTypeResolver, getPluginHost, pluginProblemAvailabilityOf, type ProblemTypeResolver } from "@/src/server";
 import { clientMessage, pendingPluginQuestionOf, activeProblemOf } from "@/src/core";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -118,7 +118,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 			{ status: 400 },
 		);
 	}
-	const outcome = await deleteChatSession(id, mode);
+	const outcome = await deleteChatSession(id, mode as ChatDeleteMode);
 	if (!outcome.ok) {
 		return Response.json(
 			{

@@ -28,7 +28,7 @@ function isStatus(value: unknown): value is AntigravityStatus {
 		&& (v.agentVersion === undefined || isAgentVersion(v.agentVersion))
 		&& (v.checkedAt === undefined || typeof v.checkedAt === "string")
 		&& (v.problem === undefined || typeof v.problem === "string")
-		&& (v.signingIn === undefined || v.signingIn);
+		&& (v.signingIn === undefined || v.signingIn === true);
 }
 
 

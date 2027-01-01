@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 		return Response.json({ error: "Invalid study activity." }, { status: 400 });
 	}
 	// Clock skew can move a sample slightly ahead. Never credit future time.
-	const elapsed = (spans).flatMap(([start, end]): StudySpan[] => (start < now ? [[start, Math.min(end, now)]] : []));
+	const elapsed = (spans as StudySpan[]).flatMap(([start, end]): StudySpan[] => (start < now ? [[start, Math.min(end, now)]] : []));
 	if (!recordStudyActivity(chatId, elapsed)) return Response.json({ error: "Lesson not found." }, { status: 404 });
 	return new Response(null, { status: 204 });
 }

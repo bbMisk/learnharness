@@ -12,7 +12,7 @@ export function captureFocus(): ((preventScroll: boolean) => boolean) | null {
 	const field = el.tagName === "INPUT" || el.tagName === "TEXTAREA" ? (el as HTMLInputElement) : null;
 	const start = field?.selectionStart ?? null;
 	const end = field?.selectionEnd ?? null;
-	const editable = !field && el.isContentEditable;
+	const editable = !field && el.isContentEditable === true;
 	const live = editable ? document.getSelection?.() ?? null : null;
 	const range = live?.rangeCount && el.contains(live.getRangeAt(0).startContainer) ? live.getRangeAt(0).cloneRange() : null;
 	return (preventScroll) => {

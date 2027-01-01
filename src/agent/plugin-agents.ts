@@ -10,7 +10,6 @@ import type { PiEngine } from "./models.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
 
 import type { PluginAgentRecordStore } from "../core/ports.ts";
-import { errorMessage } from "../core/guards.ts";
 export type { PluginAgentRecordStore } from "../core/ports.ts";
 export interface PluginAgentServiceDeps {
 	store: PluginAgentRecordStore;
@@ -21,6 +20,7 @@ export interface PluginAgentServiceDeps {
 }
 
 const clone = <T>(value: T): T => structuredClone(value);
+const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 function identifier(id: string, label: string): void {
 	if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error(`Invalid ${label}`);
 }
@@ -98,7 +98,7 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 		const record = clone({ ...next, updatedAt: new Date().toISOString() });
 		try { deps.store.save(record); }
 		catch (error) {
-			s.poisoned = new Error(`Plugin agent persistence failed: ${errorMessage(error)}`);
+			s.poisoned = new Error(`Plugin agent persistence failed: ${errorText(error)}`);
 			s.run?.controller.abort();
 			s.run?.agent?.abort();
 			// Never install uncommitted accepted IDs, inputs, or successful results.
@@ -163,7 +163,7 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 							// Runtime-only sentinel: never emitted as a persisted tool result.
 							return { content: [], details: null, terminate: true };
 						}
-						return tool.execute(id, args, signal, onUpdate);
+						return tool.execute!(id, args, signal, onUpdate);
 					},
 				}));
 				const agent = new Agent({
@@ -181,7 +181,7 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 					finishTurn: () => {
 						active();
 						turns++;
-						return s.record.pending.length || endedByTool || (d.maxTurns !== undefined && turns >= d.maxTurns) ? { action: "end" } : undefined;
+						if (s.record.pending.length || endedByTool || (d.maxTurns !== undefined && turns >= d.maxTurns)) return { action: "end" };
 					},
 				});
 				run.agent = agent;
@@ -250,7 +250,7 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 					: s.record.pending.length ? "waiting" : "idle" });
 			} catch (error) {
 				if (!disposed && !run.cancelled && !s.poisoned) {
-					try { commit(s, { ...s.record, status: "error", error: errorMessage(error) }); } catch { /* commit already failed closed */ }
+					try { commit(s, { ...s.record, status: "error", error: errorText(error) }); } catch { /* commit already failed closed */ }
 				}
 			} finally {
 				if (s.run === run) s.run = undefined;

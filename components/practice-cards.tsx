@@ -43,7 +43,7 @@ function nodeNameMap(): Promise<Record<string, string>> {
 			Object.fromEntries(
 				(g.nodes ?? [])
 					.filter((n) => typeof n.id === "string")
-					.map((n) => [n.id as string, typeof n.name === "string" ? (n.name) : (n.id as string)]),
+					.map((n) => [n.id as string, typeof n.name === "string" ? (n.name as string) : (n.id as string)]),
 			),
 		)
 		.catch(() => ({}));
@@ -151,7 +151,7 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 			)}
 			<MetadataPopover
 				concludeInput={input}
-				problemInput={(part.problemInput ?? {})}
+				problemInput={(part.problemInput ?? {}) as { mode?: unknown; target?: unknown }}
 			/>
 		</div>
 	);

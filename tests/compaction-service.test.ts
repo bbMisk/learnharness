@@ -60,7 +60,7 @@ function overThresholdChat(label: string): string {
 }
 
 let summarizeCalls = 0;
-const depsOf = (_chatId: string, thresholdTokens: number): CompactionDeps => ({
+const depsOf = (chatId: string, thresholdTokens: number): CompactionDeps => ({
 	chatStore,
 	// The engine is never touched when summarize is injected (only its
 	// identity rides the marker's provenance) — a minimal stand-in.

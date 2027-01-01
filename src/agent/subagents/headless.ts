@@ -190,7 +190,7 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 	let port: number | null = null;
 	let proc = browserServiceProc;
 
-	if (proc?.exitCode === null) {
+	if (proc && proc.exitCode === null) {
 		// Helper alive from a previous run — reuse its endpoint.
 		port = (proc as { __cdpPort?: number }).__cdpPort ?? null;
 	}
@@ -205,7 +205,7 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 			path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".."),
 			"--browser-service",
 		];
-		proc = spawn(/* turbopackIgnore: true */ binary, appArgs, {
+		proc = spawn(binary, appArgs, {
 			// Cast: the sanitizer is pure over a loose record; NODE_ENV is
 			// always present in a real process.env.
 			env: browserServiceSpawnEnv(process.env) as NodeJS.ProcessEnv,

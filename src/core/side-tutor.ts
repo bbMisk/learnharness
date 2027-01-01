@@ -2,7 +2,6 @@ import type { LhMessage } from "./native-messages.ts";
 import { projectView } from "./view.ts";
 import type { EffectiveModelSpec } from "./settings-resolution.ts";
 import { THINKING_LEVELS } from "./chatgpt-models.ts";
-import { isOneOf, isRecord, recordOr } from "./guards.ts";
 
 export interface SideMessage {
 	role: "user" | "assistant";
@@ -16,6 +15,7 @@ export interface SideSnapshot {
 export type SideFrame = { type: "delta"; text: string } | { type: "done" } | { type: "error"; error: string };
 export const SIDE_CONTEXT_LIMIT = 200_000;
 
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Error pages from a restarting host need not be JSON. Keep their status
  * instead of replacing the transport failure with a browser parse error. */
@@ -27,7 +27,7 @@ export function parseSideJSONResponse(text: string, status: number): unknown {
 	} catch {
 		throw new Error(fallback);
 	}
-	if (status < 200 || status >= 300) throw new Error(isRecord(body) && typeof body.error === "string" ? body.error : fallback);
+	if (status < 200 || status >= 300) throw new Error(object(body) && typeof body.error === "string" ? body.error : fallback);
 	return body;
 }
 
@@ -42,19 +42,19 @@ export function sideLessonContext(messages: readonly LhMessage[], title: string)
 				blocks.push(`${message.role === "user" ? "Learner" : "Teacher"}:\n${part.text}`);
 				continue;
 			}
-			if (part.state === "output-error" || !isRecord(part.input)) continue;
+			if (part.state === "output-error" || !object(part.input)) continue;
 			if (["tool-quiz", "tool-probe", "tool-explain", "tool-recall", "tool-ask_user_question"].includes(part.type)) {
 				const input = part.input;
 				if (typeof input.question === "string") blocks.push(`Question:\n${input.question}`);
 				if (typeof input.context === "string") blocks.push(input.context);
 				if (Array.isArray(input.options)) {
 					const labels = input.options.flatMap((v) =>
-						typeof v === "string" ? [v] : isRecord(v) && typeof v.label === "string" ? [v.label] : [],
+						typeof v === "string" ? [v] : object(v) && typeof v.label === "string" ? [v.label] : [],
 					);
 					if (labels.length) blocks.push(labels.map((v) => `- ${v}`).join("\n"));
 				}
 				// Only the learner's own submitted words; no answer-key fields.
-				if (isRecord(part.output)) {
+				if (object(part.output)) {
 					for (const key of ["text", "thinking", "readingThinking", "note", "other"] as const) {
 						if (typeof part.output[key] === "string") blocks.push(`Learner (${key}): ${part.output[key]}`);
 					}
@@ -70,26 +70,26 @@ export function sideLessonContext(messages: readonly LhMessage[], title: string)
 	return { context: `Lesson: ${title}\n\n${truncated ? "[Earlier lesson text omitted.]\n\n" : ""}${text.slice(-budget)}`, truncated };
 }
 
-function parseSideModel(raw: unknown): EffectiveModelSpec | null {
-	const { provider, id, thinkingLevel } = recordOr(raw);
-	if (typeof provider !== "string" || typeof id !== "string" || !provider || !id) return null;
-	return thinkingLevel === undefined || isOneOf(THINKING_LEVELS, thinkingLevel) ? (raw as EffectiveModelSpec) : null;
-}
-
-function parseSideMessage(raw: unknown, index: number): SideMessage | null {
-	const role = index % 2 === 0 ? "user" : "assistant";
-	const { role: given, content } = recordOr(raw);
-	return given === role && typeof content === "string" && content.trim() && content.length <= 20_000 ? { role, content } : null;
-}
-
-/** Side history is plain text with no client-supplied system/tool roles:
- * 1 to 40 messages, alternating from the learner and ending with them. */
+/** Side history is plain text with no client-supplied system/tool roles. */
 export function parseSideRequest(raw: unknown): { snapshot: SideSnapshot; messages: SideMessage[] } | null {
-	const { snapshot, messages: rows } = recordOr(raw);
-	const { context, truncated, model: rawModel } = recordOr(snapshot);
-	const model = parseSideModel(rawModel);
-	if (!model || typeof context !== "string" || context.length > SIDE_CONTEXT_LIMIT) return null;
-	if (!Array.isArray(rows) || rows.length > 40 || rows.length % 2 === 0) return null;
-	const messages = rows.map(parseSideMessage);
-	return messages.every((message) => message !== null) ? { snapshot: { context, truncated: truncated === true, model }, messages } : null;
+	if (!object(raw) || !object(raw.snapshot)) return null;
+	const s = raw.snapshot;
+	if (typeof s.context !== "string" || s.context.length > SIDE_CONTEXT_LIMIT || !object(s.model)) return null;
+	if (typeof s.model.provider !== "string" || typeof s.model.id !== "string" || !s.model.provider || !s.model.id) return null;
+	if (s.model.thinkingLevel !== undefined && !(THINKING_LEVELS as readonly string[]).includes(String(s.model.thinkingLevel))) return null;
+	if (!Array.isArray(raw.messages) || raw.messages.length < 1 || raw.messages.length > 40) return null;
+	const messages: SideMessage[] = [];
+	for (const [i, m] of raw.messages.entries()) {
+		if (
+			!object(m) ||
+			m.role !== (i % 2 === 0 ? "user" : "assistant") ||
+			typeof m.content !== "string" ||
+			!m.content.trim() ||
+			m.content.length > 20_000
+		)
+			return null;
+		messages.push({ role: i % 2 === 0 ? "user" : "assistant", content: m.content });
+	}
+	if (messages.at(-1)?.role !== "user") return null;
+	return { snapshot: { context: s.context, truncated: s.truncated === true, model: s.model as unknown as EffectiveModelSpec }, messages };
 }

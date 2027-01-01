@@ -109,7 +109,7 @@ export function classifyKeys(
 	addable: ProviderKeyInfo[];
 } {
 	const byId = new Map(statuses.map((s) => [s.id, s]));
-	const isTool = (id: string) => (TOOL_IDS).includes(id);
+	const isTool = (id: string) => (TOOL_IDS as readonly string[]).includes(id);
 	const providerEnv = new Set((providers ?? []).flatMap(({ envVar, legacyEnvVar }) =>
 		legacyEnvVar ? [envVar, legacyEnvVar] : [envVar]));
 	const synth = (id: string): AuthKeyStatus => ({
@@ -211,7 +211,7 @@ function KeyTableRow({
 	// unless something mounted in the same commit (another row's field) took it.
 	const refocusRow = useRef(false);
 	const editorRef = useCallback((el: HTMLDivElement | null) => {
-		return el ? () => { refocusRow.current = focusLost(el); } : undefined;
+		if (el) return () => { refocusRow.current = focusLost(el); };
 	}, []);
 	const rowRef = useCallback((el: HTMLButtonElement | null) => {
 		if (el && refocusRow.current && focusLost(el)) el.focus();
@@ -437,11 +437,11 @@ export function KeysSection({
 	const [addingCustom, setAddingCustom] = useState(false);
 	// The closing Add-provider editor hands focus back to "+ Add a provider".
 	const addEditorRef = useCallback((el: HTMLDivElement | null) => {
-		return el === null ? undefined : () => { if (focusLost(el)) document.querySelector<HTMLElement>('[data-testid="add-provider"]')?.focus(); };
+		if (el) return () => { if (focusLost(el)) document.querySelector<HTMLElement>('[data-testid="add-provider"]')?.focus(); };
 	}, []);
 	// The custom endpoint editor hands it back to the control that opened it.
 	const customEditorRef = useCallback((el: HTMLDivElement | null) => {
-		return el === null ? undefined : () => { if (focusLost(el)) document.querySelector<HTMLElement>('[data-testid="custom-endpoint-row-btn"], [data-testid="add-provider"]')?.focus(); };
+		if (el) return () => { if (focusLost(el)) document.querySelector<HTMLElement>('[data-testid="custom-endpoint-row-btn"], [data-testid="add-provider"]')?.focus(); };
 	}, []);
 	// A deleted added provider's row leaves with its key: focus goes to "+ Add a provider".
 	const deleted = useRef(false);
@@ -955,7 +955,7 @@ function CustomEndpointEditor({
 			headers: { "content-type": "application/json", "if-match": revision },
 			body: JSON.stringify({ overrides: pinsPayload(current) }),
 		}).catch(() => null);
-		if (!res?.ok) {
+		if (!res || !res.ok) {
 			const b = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
 			setPinsError(res ? (b?.error ?? `Save failed (${res.status})`) : "Save failed. Check your connection.");
 			setPinsBusy(false);
@@ -980,7 +980,7 @@ function CustomEndpointEditor({
 			headers: { "content-type": "application/json", "if-match": revision },
 			body: JSON.stringify({ baseUrl, authMode, reuseKey, manualModels, ...(authMode === "apiKey" && keyTouched && key.trim() && keySource !== "env" ? { key } : {}) }),
 		}).catch(() => null);
-		if (!res?.ok) {
+		if (!res || !res.ok) {
 			const b = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
 			setError(res ? (b?.error ?? `Connect failed (${res.status})`) : "Connect failed. Check your connection.");
 			setBusy(false);

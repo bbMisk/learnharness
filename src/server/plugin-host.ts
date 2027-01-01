@@ -15,7 +15,6 @@ import type { PluginAgentService } from "../core/plugin-agents.ts";
 import type { PluginWorkerService } from "../core/plugin-workers.ts";
 import type { ServerEvent } from "../core/events.ts";
 import { safePluginDataDirectory } from "../store/plugin-data-paths.ts";
-import { errorMessage, isRecord } from "../core/guards.ts";
 
 /** Expected host/transport failure. Exceptions thrown by plugin handlers stay ordinary 500 errors. */
 export class PluginHostError extends Error {
@@ -93,7 +92,9 @@ interface Package {
 	contributionWarning?: string;
 }
 interface State { version: 1; enabled: Record<string, boolean> }
+const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const exists = (p: string) => { try { fs.lstatSync(p); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return false; throw e; } };
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const operationId = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 // Common native provider subset: no punctuation, leading digit, or >64-char names.
 const nativeToolName = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
@@ -108,7 +109,7 @@ function readState(filename: string): State {
 	if (!exists(filename)) return { version: 1, enabled: Object.create(null) };
 	if (!fs.lstatSync(filename).isFile() || fs.lstatSync(filename).isSymbolicLink()) throw new Error("Unsafe plugins-state.json");
 	const value: unknown = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ filename, "utf8"));
-	if (!isRecord(value) || value.version !== 1 || !isRecord(value.enabled)) throw new Error("Invalid or unsupported plugins-state.json");
+	if (!object(value) || value.version !== 1 || !object(value.enabled)) throw new Error("Invalid or unsupported plugins-state.json");
 	const enabled: Record<string, boolean> = Object.create(null);
 	for (const [id, flag] of Object.entries(value.enabled)) {
 		if (!PLUGIN_ID_PATTERN.test(id) || typeof flag !== "boolean") throw new Error("Invalid plugins-state.json enabled entry");
@@ -218,7 +219,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		activation.controller.abort();
 		const failures: string[] = [];
 		for (const cleanup of activation.cleanups.splice(0).reverse()) {
-			try { await cleanup(); } catch (e) { failures.push(errorMessage(e)); }
+			try { await cleanup(); } catch (e) { failures.push(errorText(e)); }
 		}
 		return failures;
 	}
@@ -342,7 +343,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		} catch (e) {
 			const failures = await deactivate(pkg);
 			pkg.info.status = "error";
-			pkg.info.error = [errorMessage(e), ...failures.map(f => `Cleanup: ${f}`)].join("; ");
+			pkg.info.error = [errorText(e), ...failures.map(f => `Cleanup: ${f}`)].join("; ");
 		}
 	}
 
@@ -364,7 +365,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				if (origin === "core") pluginRoot(core!.directory);
 				candidate = snapshot(root, id, deps.appVersion, origin);
 			} catch (e) {
-				candidate = { rootDirectory: root, directory: origin === "core" ? root : path.join(/* turbopackIgnore: true */ root, "dist"), files: new Map(), info: { id, origin, enabled: false, status: "error", error: errorMessage(e), revision: "" }, blocked: true };
+				candidate = { rootDirectory: root, directory: origin === "core" ? root : path.join(/* turbopackIgnore: true */ root, "dist"), files: new Map(), info: { id, origin, enabled: false, status: "error", error: errorText(e), revision: "" }, blocked: true };
 			}
 			const current = packages.get(id);
 			// An unbuilt/invalid package has never admitted executable code. Its
@@ -436,7 +437,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						try {
 							validatePluginSchema(tool.parameters);
 							if (tool.outputSchema !== undefined) validatePluginSchema(tool.outputSchema);
-						} catch (error) { throw new Error(`Invalid native plugin tool schema (${tool.name}): ${errorMessage(error)}`, { cause: error }); }
+						} catch (error) { throw new Error(`Invalid native plugin tool schema (${tool.name}): ${errorText(error)}`); }
 						packageNames.add(tool.name);
 						const execute = tool.execute, prepare = tool.prepareArguments;
 						const requireActive = () => { if (!live(pkg, activation)) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`); };
@@ -495,7 +496,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				}
 			} catch (e) {
 				if (!live(pkg, activation)) continue;
-				const warning = `Agent contributions (${turn.agent}): ${errorMessage(e)}`;
+				const warning = `Agent contributions (${turn.agent}): ${errorText(e)}`;
 				if (pkg.contributionWarning !== warning) {
 					pkg.contributionWarning = warning;
 					pkg.info.error = [pkg.restart, warning].filter(Boolean).join("; ");

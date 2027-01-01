@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import katex from "katex";
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
 import { ArrowDownIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
@@ -573,7 +573,7 @@ function QuestionDockForm({
 		const read = (): NativeQuestionViewState => {
 			const { sel, other, confIdx } = formValues.current;
 			return { question: qd, draft: { dontKnow: sel.dontKnow,
-				values: [...sel.selected].flatMap(index => qd.options[index] ? [qd.options[index].value] : []),
+				values: [...sel.selected].flatMap(index => qd.options[index] ? [qd.options[index]!.value] : []),
 				otherSelected: sel.otherSelected, other, text: answerTextRef.current, thinking: thinkingTextRef.current,
 				...(kind === "quiz" ? { confidence: CONFIDENCE_STOPS[confIdx] } : {}) } };
 		};
@@ -669,18 +669,20 @@ function QuestionDockForm({
 		if (idx < optionCount) toggle(idx);
 		else if (kind === "quiz")
 			setSel((prev) => ({ ...prev, selected: new Set(), otherSelected: false, dontKnow: !prev.dontKnow }));
-		// Space on the ask's Other row (owner refinement round,
-		// 2026-09-24): SELECTING it focuses the input for typing, but
-		// the Space that DESELECTS an already-selected Other must never
-		// drop the user back into the typing field — the core's
-		// toggleOther has no single-select off-path (it displaces), so
-		// the off-path lives here: clear the pick, keep the typed text,
-		// focus stays where it is. Re-selecting is the way back into
-		// the field.
-		else if (sel.otherSelected) setSel((prev) => ({ ...prev, otherSelected: false, dontKnow: false }));
 		else {
-			otherInputRef.current?.focus();
-			selectOther();
+			// Space on the ask's Other row (owner refinement round,
+			// 2026-09-24): SELECTING it focuses the input for typing, but
+			// the Space that DESELECTS an already-selected Other must never
+			// drop the user back into the typing field — the core's
+			// toggleOther has no single-select off-path (it displaces), so
+			// the off-path lives here: clear the pick, keep the typed text,
+			// focus stays where it is. Re-selecting is the way back into
+			// the field.
+			if (sel.otherSelected) setSel((prev) => ({ ...prev, otherSelected: false, dontKnow: false }));
+			else {
+				otherInputRef.current?.focus();
+				selectOther();
+			}
 		}
 	};
 
@@ -689,7 +691,7 @@ function QuestionDockForm({
 	const focusRow = (idx: number) => {
 		const row = rootRef.current?.querySelector(`[data-kbdrow="${idx}"]`) as HTMLElement | null;
 		if (!row) return;
-		const el = row.querySelector<HTMLElement>("input, [data-file-path-input]") ?? row;
+		const el = (row.querySelector("input, [data-file-path-input]") as HTMLElement | null) ?? row;
 		el.focus();
 	};
 

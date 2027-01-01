@@ -114,7 +114,7 @@ function activate(ctx) {
       sourceCleanupError = null;
     } catch (error) {
       sourceCleanupError = `Content was deleted, but saved-file cleanup is pending: ${error.message}. Retry deletion or reload Flashcards to finish cleanup.`;
-      throw new Error(sourceCleanupError, { cause: error });
+      throw new Error(sourceCleanupError);
     }
   }
   try { finishSourceCleanup(); } catch { /* expose pending cleanup in the view; retry on deletion or next activation */ }
@@ -399,7 +399,7 @@ function activate(ctx) {
   });
   register('preflight-file-retry', async ({ batchId }) => {
     const state = store.get(), batch = state.batches.find(b => b.id === batchId);
-    if (batch?.kind !== 'file') fail('File generation batch not found.');
+    if (!batch || batch.kind !== 'file') fail('File generation batch not found.');
     if (activeBatch(state)) fail('A generation batch is already active.');
     let ranges = batch.chunks.filter(c => ['failed', 'cancelled', 'interrupted'].includes(c.status)).map(({ start, end }) => ({ start, end }));
     // Old batch IDs cannot replay portions already accepted by a later retry.

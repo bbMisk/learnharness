@@ -81,7 +81,6 @@ export function useSessionRename(chatId: string, title: string, scopeRef?: RefOb
 			closedByKey.current = false;
 			if (!returnFocus.current?.(true)) focusComposer();
 		}
-		return undefined;
 	}, [renaming]);
 
 	// F2 opens the title rename; F2 inside the open rename keeps its draft,

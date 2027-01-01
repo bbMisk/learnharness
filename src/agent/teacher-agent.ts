@@ -314,6 +314,7 @@ function guardEmptyLengthStream(streamFn: StreamFunction): StreamFunction {
 				if (!terminal) {
 					const final = await source.result();
 					output.end(normalizeEmptyLengthResponse(final, model));
+					return;
 				}
 			} catch (err) {
 				if (!terminal) {
@@ -358,7 +359,7 @@ interface PluginLoadout {
 
 /** The builtin registry as the model sees it: native read bound to the
  *  model, plus the kind/model-aware Claude output gate. */
-function builtinToolsFor(kind: AgentKind, opts: AgentBuildOptions, tools: readonly AgentTool<any>[], model: PiEngine["model"]): AgentTool<any>[] {
+function builtinToolsFor(kind: AgentKind, opts: AgentBuildOptions, tools: readonly AgentTool<any, any>[], model: PiEngine["model"]): AgentTool<any>[] {
 	// Conditional registry inclusion, like the graph-tool gates: when
 	// closed, neither the tool nor its usage instructions reach the model.
 	// Match Claude across providers (including OpenRouter), not the API
@@ -401,14 +402,14 @@ function pluginContributionsFor(
 function agentLoadout(
 	kind: AgentKind,
 	opts: AgentBuildOptions,
-	tools: readonly AgentTool<any>[],
+	tools: readonly AgentTool<any, any>[],
 	model: PiEngine["model"],
 	projectContext: string | undefined,
 	plugins?: PluginLoadout,
 ): AgentLoadout & { tools: AgentTool<any>[] } {
 	const composedPrompt = opts.promptSwitches
 		? composeInstructions(kind, opts.promptSwitches)
-		: composedInstructions[kind];
+		: composedInstructions[kind]!;
 	const builtinPrompt = narrationGuardApplies(kind, model, opts.tools !== undefined)
 		? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}`
 		: composedPrompt;
@@ -439,9 +440,9 @@ function handoffSeed(kind: AgentKind, opts: AgentBuildOptions, history: readonly
 function baseAgentOptions(
 	kind: AgentKind,
 	opts: AgentBuildOptions,
-	tools: AgentTool<any>[],
+	tools: AgentTool<any, any>[],
 	/** The teacher's registry for another question type (the live swap). */
-	retool?: (questionType: QuestionType) => AgentTool<any>[],
+	retool?: (questionType: QuestionType) => AgentTool<any, any>[],
 	nodeExists?: (nodeId: string) => boolean,
 	practice?: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] },
 ) {
@@ -674,5 +675,7 @@ export function createPracticeAgent(ctx: PracticeToolContext, opts: AgentBuildOp
 }
 
 export type ProberAgent = ReturnType<typeof createProberAgent>;
-export type TeachingAgent = ProberAgent    ;
+export type TeacherAgent = ReturnType<typeof createTeacherAgent>;
+export type PracticeAgent = ReturnType<typeof createPracticeAgent>;
+export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent;
 

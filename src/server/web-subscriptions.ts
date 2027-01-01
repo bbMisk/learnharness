@@ -71,12 +71,12 @@ export function createWebSubscriptionOwner(options: {
 			let browserAction: string | undefined;
 			const target = targets[0];
 			if (target) {
-				const scope = providerId === "chatgpt" ? "chatgpt" : `${providerId}:${String(command.attemptId)}:${String(command.actionId)}`;
+				const scope = providerId === "chatgpt" ? "chatgpt" : `${providerId}:${command.attemptId}:${command.actionId}`;
 				for (const [id, action] of actions) if (action.expires <= Date.now() || action.scope === scope) actions.delete(id);
 				const id = randomUUID();
 				const generation = providerId === "chatgpt" ? ++chatGPTLaunch : chatGPTLaunch;
 				const current = providerId === "chatgpt"
-					? async () => generation === chatGPTLaunch && (await chatgpt.status()).pending
+					? async () => generation === chatGPTLaunch && (await chatgpt.status()).pending === true
 					: async () => (await native.status()).some((status: { providerId: string; interaction?: { attemptId: string; browser?: { id: string } } }) => status.providerId === providerId && status.interaction?.attemptId === command.attemptId && status.interaction?.browser?.id === command.actionId);
 				actions.set(id, { target, origin, scope, expires: Date.now() + 180000, current });
 				browserAction = `/api/subscriptions/browser?id=${id}`;
@@ -112,9 +112,11 @@ export async function webSubscriptionRequest<T>(channel: Channel, op: string, fi
 		else if (op === "lease" && typeof fields.background === "boolean") value = await owner.chatgpt.lease(fields.background, fields);
 		else if (op === "reportTier") value = owner.chatgpt.reportTier(fields.value);
 		else throw new Error("Invalid private operation.");
-	} else if (op === "snapshot") value = await owner.native.snapshot();
-	else if (op === "lease" && typeof fields.background === "boolean") value = await owner.native.lease(fields.scope, fields.background);
-	else throw new Error("Invalid private operation.");
+	} else {
+		if (op === "snapshot") value = await owner.native.snapshot();
+		else if (op === "lease" && typeof fields.background === "boolean") value = await owner.native.lease(fields.scope, fields.background);
+		else throw new Error("Invalid private operation.");
+	}
 	return value as T;
 }
 configureWebSubscriptionRuntime(webSubscriptionRequest);

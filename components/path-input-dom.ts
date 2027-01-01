@@ -160,7 +160,7 @@ export function renderPathInput(root: HTMLElement, value: string): ChipHost[] {
 		}
 	}
 	// Empty boundary text nodes allow a caret immediately before/after an atomic chip.
-	if (fragment.firstChild?.nodeType !== 3) fragment.prepend(document.createTextNode(""));
+	if (!fragment.firstChild || fragment.firstChild.nodeType !== 3) fragment.prepend(document.createTextNode(""));
 	if (fragment.lastChild?.nodeType !== 3) fragment.append(document.createTextNode(""));
 	if (value.endsWith("\n")) {
 		// pre-wrap alone collapses the final empty line. This BR supplies its

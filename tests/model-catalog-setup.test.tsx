@@ -272,7 +272,8 @@ test("blocked session recovery opens its ordinary picker, never changes Strong o
 	await act(async () => openModelPicker());
 	assert.ok(element("model-menu")); assert.equal(document.querySelector('[data-testid="setup-dialog"]'), null);
 	assert.equal(document.querySelector(`[data-testid="${option(a)}"]`), null);
-	await click(option({ ...b, provider: "other" }));
+	assert.ok(element("picker-provider-rail"));
+	await click(option(available));
 	assert.deepEqual(sessionWrites, [{ model: { provider: "other", id: b.id }, thinkingLevel: "xhigh" }]);
 	assert.equal(selected, `other:${b.id}`); assert.deepEqual(globals, { strong: body.slots.strong });
 });
@@ -427,7 +428,9 @@ test("a failed settings refresh retains the confirmed draft model, then recovers
 	fail = true;
 	await act(async () => notifySettingsSaved("models")); await answer(2, catalog());
 	assert.equal(selected, `${a.provider}:${a.id}`, "an HTTP error cannot erase a confirmed preference");
-	assert.equal(element("stats-model").textContent, `F${a.name}Low`, "provider monogram, model, effort");
+	assert.ok(element("stats-model").contains(element("stats-thinking")), "effort stays inside the model button");
+	assert.equal(element("stats-thinking").textContent, "Low");
+	assert.ok(element("stats-model").textContent?.includes(a.name));
 	fail = false; settings.strong = { model: { provider: b.provider, id: b.id }, thinkingLevel: "medium" };
 	await act(async () => notifySettingsSaved("models")); await answer(3, catalog());
 	assert.equal(selected, `${b.provider}:${b.id}`);

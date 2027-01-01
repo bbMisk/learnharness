@@ -115,10 +115,10 @@ export class ToolCallIdUniquifier {
 			if ((block as { type?: string }).type !== "toolCall") return block;
 			const orig = (block as { id?: unknown }).id;
 			if (typeof orig !== "string") return block;
-			let mapped = table.get(orig);
+			let mapped = table!.get(orig);
 			if (mapped === undefined) {
 				mapped = this.claim(orig);
-				table.set(orig, mapped);
+				table!.set(orig, mapped);
 			}
 			if (mapped === orig) return block;
 			changed = true;

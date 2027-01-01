@@ -31,7 +31,7 @@ export function prepareTexSource(source: string): string {
     if (["catcode", "def", "gdef", "edef", "xdef", "let", "futurelet", "csname", "string", "verb", "begingroup", "bgroup"].includes(name!)) break;
     if (name === "begin") {
       const argument = group(source, whitespace(source, i), "{", "}");
-      if (argument?.value === "document") { documentStart = start; break; }
+      if (argument && argument.value === "document") { documentStart = start; break; }
       // Do not inspect literal/verbatim content or other environments.
       break;
     }
@@ -96,5 +96,4 @@ function group(source: string, start: number, open: string, close: string): { va
     if (braces === 0 && char === close && --depth === 0) return { value, end: i + 1 };
     value += char;
   }
-  return undefined;
 }

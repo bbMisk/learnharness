@@ -35,7 +35,7 @@ export function OverlayScrollArea({ scrollRef, areaClassName, className, childre
 		if (scrollHeight <= clientHeight + 1) { setThumb(null); return; }
 		const height = Math.max(MIN_THUMB, (clientHeight * clientHeight) / scrollHeight);
 		const top = (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - height);
-		setThumb((previous) => previous?.top === top && previous.height === height ? previous : { top, height });
+		setThumb((previous) => previous && previous.top === top && previous.height === height ? previous : { top, height });
 	}, [ref]);
 
 	// Content and size changes (folders opening, rows arriving, window resize).

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { DictationBar, useDictation, type Dictation } from "@/components/dictation";
 import { claimPluginInputFocus } from "@/components/plugin-input-focus";
-export { claimPluginInputFocus } from "@/components/plugin-input-focus";
+export { claimPluginInputFocus, dispatchFocusedPluginShortcut } from "@/components/plugin-input-focus";
 
 /** The callback is the explicit plugin destination. It is never registered
  * as the core composer/question target or core submit finisher. */

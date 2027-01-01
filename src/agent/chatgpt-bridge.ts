@@ -1,5 +1,5 @@
 import { projectChatGPTModels } from "../core/chatgpt-models.ts";
-import { accountIdOf, formatAccountProvider } from "../core/model-picker-config.ts"; // FORK
+import { chatGPTAccountIdOf, formatAccountProvider } from "../core/model-picker-config.ts"; // FORK
 import type { Model } from "@earendil-works/pi-ai";
 import { onWebSubscriptionPacket, webSubscriptionRequest, webSubscriptionsEnabled } from "./subscription-runtime.ts";
 import type { ChatGPTStatus } from "../core/contracts/chatgpt.ts";
@@ -22,7 +22,7 @@ const validStamp = (s: Stamp) => s && [s.epoch, s.authorityRevision, s.revision]
  * transport: require the same launch markers set by Electron startServer.
  * These identify the transport, not a substitute for admission/lease checks. */
 function desktopIPCConnected(): boolean {
- return process.env.LH_DESKTOP_SERVER === "1" && (process.env.LH_DESKTOP_API_SECRET?.length ?? 0) >= 64 && typeof process.send === "function" && process.connected;
+ return process.env.LH_DESKTOP_SERVER === "1" && (process.env.LH_DESKTOP_API_SECRET?.length ?? 0) >= 64 && typeof process.send === "function" && process.connected === true;
 }
 function runtimeConnected(): boolean { return desktopIPCConnected() || webSubscriptionsEnabled(); }
 function bridge(): BridgeState {
@@ -87,11 +87,11 @@ export function chatGPTConnected(): boolean { const s = chatGPTStatus(); return 
 /** FORK: all connected ChatGPT accounts (for simultaneous multi-account picker). */
 export function chatGPTConnectedAccounts() { const s = chatGPTStatus(); return runtimeConnected() && s.available ? s.accounts.filter((a) => a.connected && a.planEnabled === true) : []; }
 export function chatGPTConnectedForProvider(provider: string): boolean {
- const accountId = accountIdOf("chatgpt", provider);
+ const accountId = chatGPTAccountIdOf(provider);
  if (!accountId) return provider === "chatgpt" && chatGPTConnected();
  return chatGPTConnectedAccounts().some((a) => a.id === accountId);
 }
-export function chatGPTBackgroundAllowed(): boolean { const s = chatGPTStatus(); return chatGPTConnected() && s.allowBackgroundUse; }
+export function chatGPTBackgroundAllowed(): boolean { const s = chatGPTStatus(); return chatGPTConnected() && s.allowBackgroundUse === true; }
 export function onChatGPTChange(listener: () => void): () => void { bridge().listeners.add(listener); return () => { bridge().listeners.delete(listener); }; }
 export function chatGPTModels(): Model<"openai-responses">[] { return bridge().models; }
 /** FORK: when >=2 ChatGPT accounts are connected, expose each under chatgpt@<accountId>; single account keeps "chatgpt". */
@@ -110,7 +110,7 @@ export function chatGPTAllModels(): Model<"openai-responses">[] {
 }
 export function chatGPTModel(id: string): Model<"openai-responses"> | undefined { return chatGPTModels().find((m) => m.id === id); }
 export function chatGPTModelForProvider(provider: string, id: string): Model<"openai-responses"> | undefined {
- const accountId = accountIdOf("chatgpt", provider);
+ const accountId = chatGPTAccountIdOf(provider);
  if (!accountId) return provider === "chatgpt" ? chatGPTModel(id) : undefined;
  const state = bridge();
  const list = state.accountModels.get(accountId) ?? (accountId === state.catalogAccount ? state.models : undefined);
@@ -123,7 +123,7 @@ export function chatGPTScope(selectedModelId: string): AdmissionScope {
  return { accountId: state.catalogAccount, epoch: state.stamp.epoch, authorityRevision: state.stamp.authorityRevision, selectedModelId };
 }
 export function chatGPTScopeForProvider(provider: string, selectedModelId: string): AdmissionScope {
- const accountId = accountIdOf("chatgpt", provider);
+ const accountId = chatGPTAccountIdOf(provider);
  if (!accountId) return chatGPTScope(selectedModelId);
  const state = bridge();
  if (!chatGPTConnectedForProvider(provider) || !chatGPTModelForProvider(provider, selectedModelId)) throw new Error("ChatGPT account model catalog is unavailable");
@@ -134,7 +134,7 @@ export function chatGPTScopeCurrent(scope: AdmissionScope): boolean {
  return runtimeConnected() && chatGPTConnected() && scope.accountId === s.catalogAccount && scope.accountId === s.status.activeId && scope.epoch === s.stamp.epoch && scope.authorityRevision === s.stamp.authorityRevision && !!chatGPTModel(scope.selectedModelId);
 }
 export function chatGPTScopeCurrentForProvider(provider: string, scope: AdmissionScope): boolean {
- const accountId = accountIdOf("chatgpt", provider);
+ const accountId = chatGPTAccountIdOf(provider);
  if (!accountId) return chatGPTScopeCurrent(scope);
  const s = bridge();
  return runtimeConnected() && chatGPTConnectedForProvider(provider) && scope.accountId === accountId && scope.epoch === s.stamp.epoch && scope.authorityRevision === s.stamp.authorityRevision && !!chatGPTModelForProvider(provider, scope.selectedModelId);

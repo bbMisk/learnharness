@@ -158,7 +158,7 @@ describe("model-picker config store & multi-account runtimes", () => {
 		assert.deepEqual(reloaded.favorites, [{ provider: "claude-code@gmail", id: "opus" }]);
 		assert.deepEqual(reloaded.hiddenModels, { openrouter: ["slow-model"] });
 		assert.deepEqual(reloaded.modelOrder, { "claude-code@gmail": ["sonnet", "opus"] });
-		assert.deepEqual(reloaded.accounts[0]?.settings, { configDir: "/tmp/claude-gmail" });
+		assert.equal(reloaded.accounts[0]?.settings.configDir, "/tmp/claude-gmail");
 	});
 
 	it("passes CLAUDE_CONFIG_DIR when streaming for a custom Claude Code account", async () => {

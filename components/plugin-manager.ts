@@ -212,7 +212,7 @@ export class PluginFrontendManager {
 		// callbacks and add those promises to this generation's task set.
 		const teardown = (async () => {
 			await life.activation;
-			while (life.tasks.size) await Promise.all(life.tasks);
+			while (life.tasks.size) await Promise.all([...life.tasks]);
 		})();
 		life.teardown = teardown;
 		this.teardowns.set(life.id, teardown);
@@ -245,7 +245,7 @@ export class PluginFrontendManager {
 		this.infos = infos;
 		for (const life of [...this.lives.values()]) {
 			const info = infos.find(item => item.id === life.id);
-			if (!info?.enabled || info.status !== "active" || !info.manifest?.main || info.revision !== life.revision) void this.stop(life);
+			if (!info?.enabled || info.status !== "active" || !info.manifest?.main || info.revision !== life.revision) this.stop(life);
 		}
 		for (const info of infos) {
 			if (!info.enabled || info.status !== "active" || !info.manifest?.main || this.lives.has(info.id)) continue;
@@ -346,7 +346,7 @@ export class PluginFrontendManager {
 			if (typeof settings === "function") return dispose;
 			return {
 				update: (next: Partial<import("@/src/core/plugin-ui").PluginSettingsSchema>) => {
-					if (!registered || typeof owned === "function" || !this.current(life) || life.settings !== owned) return;
+					if (!registered || !this.current(life) || life.settings !== owned) return;
 					const schema = { ...owned, ...next };
 					validateSettingsSchema(schema);
 					owned = schema; life.settings = schema; this.publish();
@@ -485,7 +485,7 @@ export class PluginFrontendManager {
 			if (!this.current(life)) return;
 			// A failed activation is not retried on every SSE/refetch. Keep an
 			// inert error generation until explicitly disabled or revised.
-			void this.stop(life);
+			this.stop(life);
 			life.phase = "error"; life.error = message(error);
 			this.lives.set(life.id, life); this.publish();
 		}
@@ -565,10 +565,10 @@ export class PluginFrontendManager {
 	}
 	private startAction(id: string, action: PluginAction, context: PluginActionContext | (() => PluginActionContext | undefined)): Promise<void> | undefined {
 		const life = this.lives.get(id);
-		if (!life || !this.current(life) || life.actions.get(action.id) !== action || life.actionBusy.has(action.id)) return undefined;
+		if (!life || !this.current(life) || life.actions.get(action.id) !== action || life.actionBusy.has(action.id)) return;
 		try {
 			const captured = typeof context === "function" ? context() : context;
-			if (!captured || (typeof action.disabled === "function" ? action.disabled(captured) : action.disabled)) return undefined;
+			if (!captured || (typeof action.disabled === "function" ? action.disabled(captured) : action.disabled)) return;
 			life.actionBusy.add(action.id);
 			return (async () => {
 				try { this.publish(); await action.run(captured); }
@@ -576,7 +576,6 @@ export class PluginFrontendManager {
 				finally { if (life.actionBusy.delete(action.id) && this.current(life)) this.publish(); }
 			})();
 		} catch (error) { this.report(life, error); }
-		return undefined;
 	}
 	captureSubmissionInterceptors(): readonly SubmissionInterceptorRegistration[] {
 		return Object.freeze([...this.lives.values()].filter(life => this.current(life)).flatMap(life => [...life.submissionInterceptors.values()]).sort(orderSubmissionInterceptors));
@@ -602,14 +601,12 @@ export class PluginFrontendManager {
 			const registration = life.codeBlocks.get(language);
 			if (this.current(life) && registration) return registration;
 		}
-		return undefined;
 	}
 	getToolRenderer(toolName: string): ToolRendererRegistration | undefined {
 		for (const life of this.lives.values()) {
 			const registration = life.toolRenderers.get(toolName);
 			if (this.current(life) && registration) return registration;
 		}
-		return undefined;
 	}
 	/** Bind a renderer mount to the registration as well as its activation.
 	 * Unregistering aborts these mounts immediately, not just after React renders. */
@@ -661,9 +658,9 @@ export class PluginFrontendManager {
 		if (!this.disposed) {
 			this.disposed = true; this.requestGeneration++;
 			this.shortcutPages.clear();
-			for (const life of [...this.lives.values()]) void this.stop(life);
+			for (const life of [...this.lives.values()]) this.stop(life);
 			this.listeners.clear();
 		}
-		return Promise.all(this.teardowns.values()).then(() => {});
+		return Promise.all([...this.teardowns.values()]).then(() => {});
 	}
 }

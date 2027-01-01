@@ -220,7 +220,7 @@ export function forEachToolSuccess(
 			}
 			continue;
 		}
-		if (m.role !== "toolResult" || m.isError || !isTool(m.toolName)) continue;
+		if (m.role !== "toolResult" || m.isError === true || !isTool(m.toolName)) continue;
 		visit(m.toolName, m.toolCallId, m.details);
 	}
 }
@@ -246,7 +246,7 @@ export function nativeAnswerContent(answerText: string, images?: PluginSubmissio
 	const content: ToolResultMessage["content"] = [{ type: "text", text: answerText }];
 	for (const [channel, label] of [["answer", "Answer images"], ["thinking", "Question thinking images"], ["readingThinking", "Reading thinking images"]] as const) {
 		if (!images?.[channel]?.length) continue;
-		content.push({ type: "text", text: `${label}:` }, ...images[channel].map(image => ({ ...image })));
+		content.push({ type: "text", text: `${label}:` }, ...images[channel]!.map(image => ({ ...image })));
 	}
 	return content;
 }
@@ -554,7 +554,9 @@ export function problemInputForConclude(
 			if (block.type !== "toolCall" || !clean.has(block.id)) continue;
 			const problem = practiceProblemForCall(messages, { messageId: m.id, contentIndex: bi, toolCallId: block.id, toolName: block.name });
 			if (!problem) continue;
-			return (problem.input ?? undefined);
+			return (problem.input ?? undefined) as
+				| { statement?: unknown; mode?: unknown; target?: unknown; modelSolution?: unknown }
+				| undefined;
 		}
 	}
 	return undefined;
@@ -831,6 +833,7 @@ function scanPluginQuestionCalls(messages: readonly LhMessage[]): PluginQuestion
 export function pendingPluginQuestionOf(messages: readonly LhMessage[]): PluginQuestionSnapshot | undefined {
 	return pluginQuestionCallsOf(messages).find(call => call.status === "answerable")?.snapshot;
 }
+export const danglingPluginQuestionOf = pendingPluginQuestionOf;
 
 /** The pending-question gate (findPendingToolCall's native twin): the
  *  NEWEST assistant message's FIRST answerable question-tool call with no

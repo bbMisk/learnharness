@@ -195,7 +195,7 @@ export interface ToolExecuteContext {
  */
 export function serverExecute<P extends TSchema>(
 	toolName: string,
-	_schema: P,
+	schema: P,
 	run: (input: Static<P>, ctx: ToolExecuteContext) => unknown,
 ): AgentTool<any>["execute"] {
 	// The returned execute is deliberately typed loose (params: unknown) so

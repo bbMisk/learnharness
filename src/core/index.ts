@@ -55,7 +55,8 @@ export { clientMessage } from "./client-messages.ts";
 export { copyImmutableData } from "./immutable-data.ts";
 export * from "./compaction.ts";
 export * from "./input-events.ts";
-export { quoteFilePath, filePathLabel, isDirectoryReference, directoryReferencePath } from "./file-paths.ts";
+export { parseFilePaths, quoteFilePath, filePathLabel, isDirectoryReference, directoryReferencePath } from "./file-paths.ts";
+export type { FilePathPart } from "./file-paths.ts";
 export * from "./citations.ts";
 export { parseComposerTokens } from "./composer-tokens.ts";
 export type { ComposerToken } from "./composer-tokens.ts";
@@ -71,7 +72,7 @@ export * from "./prices.ts";
 export * from "./context-usage.ts";
 export type { ChatGPTStatus, ChatGPTControlBridge } from "./contracts/chatgpt.ts";
 export { NATIVE_SUBSCRIPTIONS } from "./contracts/subscriptions.ts";
-export type { NativeSubscriptionProviderId, NativeSubscriptionStatus, NativeSubscriptionControlBridge } from "./contracts/subscriptions.ts";
+export type { NativeSubscriptionProviderId, NativeSubscriptionLogicalId, NativeSubscriptionStatus, NativeSubscriptionSnapshot, NativeSubscriptionScope, NativeSubscriptionControlBridge, SubscriptionInteraction, SubscriptionPrompt } from "./contracts/subscriptions.ts";
 export * from "./cost-summary.ts";
 export { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_MINIMUM_VERSION, type ClaudeCodeStatus } from "./contracts/claude-code.ts";
 export * from "./fuzzy.ts";
@@ -92,7 +93,7 @@ export * from "./dictation.ts";
 // two type-only things from it: the ChatDeleteMode union (the delete
 // dialog's two-option design + the DELETE query param) and the stats
 // shape its success line describes, hence this type-only re-export.
-export type { ChatDeleteMode } from "./graph-deletion.ts";
+export type { ChatDeleteMode, ChatDeletionStats } from "./graph-deletion.ts";
 export * from "./settings-resolution.ts";
 export * from "./search.ts"; // search port (search wave, 2026-09-20)
 export * from "./session-find.ts";
@@ -117,10 +118,9 @@ export * from "./side-chat.ts";
 export * from "./demo-document.ts";
 export * from "./fork-config.ts";
 export * from "./model-picker-config.ts"; // FORK
-export * from "./guards.ts"; // FORK
 
 export { IMAGE_MIME, uploadedImageReferences, withoutUploadedImagePaths } from "./upload-images.ts";
-export type { ProjectView, ProjectSummary } from './projects.ts';
+export type { ProjectRecord, ProjectView, ProjectFile, ProjectFolder, ProjectSummary } from './projects.ts';
 export * from "./plugins.ts";
 export * from "./plugin-questions.ts";
 export * from "./plugin-problems.ts";

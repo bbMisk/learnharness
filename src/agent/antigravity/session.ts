@@ -5,8 +5,7 @@
  * the prompts waiting for a tool result, its tool bridge), and the plain ACP
  * session requests the turn and the "Check connection" share.
  */
-import { AcpTransportError } from "./acp-client.ts";
-import { isRecord } from "../../core/guards.ts";
+import { AcpTransportError, isRecord } from "./acp-client.ts";
 import { AntigravityMessage } from "./constants.ts";
 import { withModeOverride } from "./models.ts";
 import { antigravityRuntime, antigravityTimeouts, rejectOnce, type AgentConnection, type AntigravityRuntime, type SessionListener } from "./runtime.ts";

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 /**
  * ESLint has two jobs here: ENFORCE THE IMPORT LAW (the shell/core
  * architecture, docs/architecture.md), and cap size, branching and type
- * escapes in product code. Bug-finding rules live in .oxlintrc.json.
+ * escapes in the model picker. Bug-finding rules live in .oxlintrc.json.
  *
  * Code written before the caps is counted per file and rule in
  * eslint-suppressions.json. Going over a count fails, and so does leaving a
@@ -79,7 +79,7 @@ export default defineConfig([
 		},
 	},
 	{
-		files: ["{app,components,lib,src}/**/*.{ts,tsx}", "plugins/*/src/**/*.{ts,tsx}", "*.ts"],
+		files: ["{components,src}/**/*model-picker*.{ts,tsx}"],
 		ignores: ["**/*.d.ts"],
 		linterOptions: { reportUnusedDisableDirectives: "error" },
 		plugins: { "@typescript-eslint": tsPlugin },

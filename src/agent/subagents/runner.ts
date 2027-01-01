@@ -219,7 +219,12 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 		// instead of waiting forever on a job it already dispatched.
 		const refuse = async (reason: string): Promise<void> => {
 			if (stillRunning(jobId)) jobStore.updateJob(jobId, { error: reason });
-			const resolved = resolveInput(job, input);
+			const resolved = resolveInput(job, input) as
+				| ResearchToolInput
+				| DemoToolInput
+				| VisualToolInput
+				| PdfToolInput
+				| undefined;
 			const pdf = resolved as PdfToolInput | undefined;
 			const failure: ResearchResult | DemoResult | VisualResult | PdfResult =
 				job.kind === "research"
@@ -326,7 +331,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 	/** Chat-record + input resolution shared by all three runners. */
 	function jobContext(jobId: string): { job: JobRecord; chatId: string } | null {
 		const job = jobStore.getJob(jobId);
-		if (job?.status !== "running") return null;
+		if (!job || job.status !== "running") return null;
 		const chat = chatStore.getChat(job.chatId);
 		if (!chat) {
 			jobStore.updateJob(jobId, { status: "error", error: `Chat not found: ${job.chatId}`, activity: "failed" });

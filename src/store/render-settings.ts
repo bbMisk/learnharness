@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { RENDER_SETTINGS_FILE } from "../../config.ts";
-import { sanitizeRenderSettings, type GraphRenderSettings } from "../core/render-settings.ts";
+import { DEFAULT_RENDER_SETTINGS, sanitizeRenderSettings, type GraphRenderSettings } from "../core/render-settings.ts";
 import { assertGraphFormat, ensureGraphFormat } from "./graph-format.ts";
 import { writeFileAtomicSync } from "./atomic-write.ts";
 
@@ -41,3 +41,4 @@ export function writeRenderSettings(raw: unknown): GraphRenderSettings {
 	return settings;
 }
 
+export { DEFAULT_RENDER_SETTINGS };

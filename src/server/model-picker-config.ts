@@ -10,7 +10,7 @@ import type { MutableModels } from "@earendil-works/pi-ai";
 
 import { AntigravityMessage } from "../agent/antigravity/constants.ts";
 import type { AntigravityHost } from "../agent/antigravity/host.ts";
-import { checkAntigravityAgent, createAntigravityProvider } from "../agent/antigravity/provider.ts";
+import { checkAntigravityAgent, createAntigravityProvider, type ConnectionCheck } from "../agent/antigravity/provider.ts";
 import { antigravityRuntimeForAccount, describeAgentError, stopAntigravityAccountRuntime } from "../agent/antigravity/runtime.ts";
 import { createAntigravityStreamFunction } from "../agent/antigravity/stream.ts";
 import { chatGPTConnected, chatGPTConnectedAccounts, chatGPTStatus } from "../agent/chatgpt-bridge.ts";
@@ -23,202 +23,281 @@ import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import type { CatalogProvider } from "../core/contracts/models.ts";
 import { NATIVE_SUBSCRIPTIONS } from "../core/contracts/subscriptions.ts";
 import { antigravityHelpersOn, antigravitySwitchOn } from "../core/fork-config.ts";
-import { assertNever, isRecord, recordOr } from "../core/guards.ts";
 import {
-	accountIdOf,
+	antigravityAccountIdOf,
 	badgeLetterFromName,
 	baseProviderOf,
 	CHATGPT_PROVIDER,
+	claudeCodeAccountIdOf,
 	DEFAULT_ACCOUNT_ID,
 	defaultBadgeFor,
 	formatAccountProvider,
 	isAccountProviderKind,
+	isAntigravityProvider,
 	isBadgeColor,
-	parseAccountProvider,
+	isClaudeCodeProvider,
 	providerIdForAccount,
-	sanitizeFavorites,
-	sanitizeStringListMap,
+	sanitizeModelPickerConfig,
 	slugifyAccountId,
 	type AccountProviderKind,
-	type AntigravityAccount,
-	type CatalogProviderDisplayMeta,
-	type ClaudeCodeAccount,
 	type ModelPickerApiResponse,
 	type ModelPickerConfig,
 	type ProviderAccount,
 	type ProviderAccountStatus,
 } from "../core/model-picker-config.ts";
 import { chatStore } from "../store/chats.ts";
-import { managedAntigravityDir, managedClaudeCodeDir, modelPickerConfigStore, resolveAccountPath } from "../store/model-picker-config.ts";
+import {
+	managedAntigravityDir,
+	managedClaudeCodeDir,
+	modelPickerConfigStore,
+	resolveAccountPath,
+} from "../store/model-picker-config.ts";
 import { antigravityAvailable, antigravityInstalled, mergeModels } from "./antigravity-config.ts";
 import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { initAuthEnv } from "./keys.ts";
 import { subscriptionRequestOrigin } from "./web-subscription-http.ts";
 
-/** An account whose agent is a local CLI with its own profile folder. */
-type CliAccount = ClaudeCodeAccount | AntigravityAccount;
-type AccountOf<K extends AccountProviderKind> = Extract<ProviderAccount, { provider: K }>;
+const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
-/** What the last check or sign-in of an added Antigravity account left behind (memory only). */
-type AccountCheckState = { message?: string | undefined; generation: number; signingIn: boolean };
-const CHECK_STATES_KEY = Symbol.for("lh.antigravity.accountProblems");
-function checkStates(): Map<string, AccountCheckState> {
+type AccountCheckState = { message?: string; generation: number; signingIn?: boolean };
+const AG_ACCOUNT_PROBLEMS_KEY = Symbol.for("lh.antigravity.accountProblems");
+function accountProblemMap(): Map<string, AccountCheckState> {
 	const g = globalThis as Record<symbol, Map<string, AccountCheckState> | undefined>;
-	return (g[CHECK_STATES_KEY] ??= new Map());
+	g[AG_ACCOUNT_PROBLEMS_KEY] ??= new Map();
+	return g[AG_ACCOUNT_PROBLEMS_KEY];
 }
-function checkStateOf(accountId: string): AccountCheckState {
-	const state = checkStates().get(accountId) ?? { generation: 0, signingIn: false };
-	checkStates().set(accountId, state);
+function accountCheckState(accountId: string): AccountCheckState {
+	const map = accountProblemMap();
+	let state = map.get(accountId);
+	if (!state) {
+		state = { generation: 0 };
+		map.set(accountId, state);
+	}
 	return state;
 }
 
-function findAccount<K extends AccountProviderKind>(kind: K, id: string | undefined): AccountOf<K> | undefined {
-	return modelPickerConfigStore.read().accounts.find((a): a is AccountOf<K> => a.provider === kind && a.id === id);
+function extraAccountsOf(config: ModelPickerConfig, provider: AccountProviderKind): ProviderAccount[] {
+	return config.accounts.filter((a) => a.provider === provider && a.id !== DEFAULT_ACCOUNT_ID);
 }
 
-/** Added (non-default) CLI accounts; none of Antigravity's while its switch is off. */
-function addedCliAccounts(): CliAccount[] {
-	const added = modelPickerConfigStore.read().accounts.filter((a) => a.id !== DEFAULT_ACCOUNT_ID);
-	return [
-		...added.filter((a) => a.provider === CLAUDE_CODE_PROVIDER),
-		...added.filter((a) => a.provider === ANTIGRAVITY_PROVIDER && antigravitySwitchOn()),
-	] as CliAccount[];
+function findAccountRecord(config: ModelPickerConfig, provider: AccountProviderKind, id: string): ProviderAccount | undefined {
+	return config.accounts.find((a) => a.provider === provider && a.id === id);
 }
 
-function accountUsable(account: CliAccount | undefined): boolean {
-	if (!account?.enabled) return false;
-	return account.provider === CLAUDE_CODE_PROVIDER
-		? Boolean(account.settings.configDir) && claudeCodeAvailable()
-		: Boolean(account.settings.appDataDir) && antigravitySwitchOn() && antigravityInstalled();
+export function findClaudeCodeAccount(provider: string): ProviderAccount | undefined {
+	const accountId = claudeCodeAccountIdOf(provider);
+	if (!accountId) return undefined;
+	return findAccountRecord(modelPickerConfigStore.read(), CLAUDE_CODE_PROVIDER, accountId);
+}
+
+export function findAntigravityAccount(provider: string): ProviderAccount | undefined {
+	const accountId = antigravityAccountIdOf(provider);
+	if (!accountId) return undefined;
+	return findAccountRecord(modelPickerConfigStore.read(), ANTIGRAVITY_PROVIDER, accountId);
 }
 
 export function claudeCodeProviderAvailable(provider: string): boolean {
 	if (provider === CLAUDE_CODE_PROVIDER) return claudeCodeAvailable();
-	return accountUsable(findAccount(CLAUDE_CODE_PROVIDER, accountIdOf(CLAUDE_CODE_PROVIDER, provider)));
+	const account = findClaudeCodeAccount(provider);
+	return Boolean(account && account.enabled && account.settings.configDir && claudeCodeAvailable());
 }
 
 export function antigravityProviderAvailable(provider: string): boolean {
 	if (provider === ANTIGRAVITY_PROVIDER) return antigravityAvailable();
-	return accountUsable(findAccount(ANTIGRAVITY_PROVIDER, accountIdOf(ANTIGRAVITY_PROVIDER, provider)));
+	if (!antigravitySwitchOn() || !antigravityInstalled()) return false;
+	const account = findAntigravityAccount(provider);
+	return Boolean(account && account.enabled && account.settings.appDataDir);
 }
 
 export function antigravityProviderHelpersAllowed(provider: string): boolean {
 	return antigravityHelpersOn() && antigravityProviderAvailable(provider);
 }
 
-function patchAntigravitySettings(accountId: string, patch: (settings: AntigravityAccount["settings"]) => AntigravityAccount["settings"]): void {
-	modelPickerConfigStore.update((current) => ({
-		accounts: current.accounts.map((a) =>
-			a.provider === ANTIGRAVITY_PROVIDER && a.id === accountId ? { ...a, settings: patch(a.settings) } : a,
-		),
-	}));
-}
-
 function antigravityAccountHost(accountId: string): AntigravityHost {
 	return {
 		available: () => antigravityProviderAvailable(formatAccountProvider(ANTIGRAVITY_PROVIDER, accountId)),
 		models: () => {
-			const account = findAccount(ANTIGRAVITY_PROVIDER, accountId);
-			return account && accountUsable(account) ? (account.settings.models ?? []) : [];
+			if (!antigravitySwitchOn() || !antigravityInstalled()) return [];
+			const account = findAccountRecord(modelPickerConfigStore.read(), ANTIGRAVITY_PROVIDER, accountId);
+			return account && account.enabled ? account.settings.models ?? [] : [];
 		},
-		saveModels: (models) =>
-			patchAntigravitySettings(accountId, (settings) => ({ ...settings, models: mergeModels(settings.models ?? [], models) })),
+		saveModels: (models) => {
+			modelPickerConfigStore.update((current) => ({
+				accounts: current.accounts.map((a) =>
+					a.provider === ANTIGRAVITY_PROVIDER && a.id === accountId
+						? { ...a, settings: { ...a.settings, models: mergeModels(a.settings.models ?? [], models) } }
+						: a,
+				),
+			}));
+		},
 		isLessonKey: (key) => chatStore.getChat(key) !== null,
 		helpersOn: antigravityHelpersOn,
 	};
 }
 
-function createAccountProvider(account: CliAccount, folder: string) {
-	const providerId = providerIdForAccount(account);
-	if (account.provider === CLAUDE_CODE_PROVIDER) {
-		return createClaudeCodeProvider(createClaudeCodeAccountStream(folder), providerId, `Claude Code (${account.name})`);
-	}
-	const host = antigravityAccountHost(account.id);
-	const stream = createAntigravityStreamFunction({ runtime: () => antigravityRuntimeForAccount(account.id, folder), host: () => host });
-	return createAntigravityProvider(stream, () => host.models(), providerId, `Antigravity (${account.name})`);
-}
-
 const registeredAccountProviders = new Map<string, string>(); // providerId → signature
 
-/** Match Pi's registered providers to the enabled added accounts, rebuilding only what changed. */
-function syncAccountProviders(models: MutableModels): void {
-	const desired = new Map<string, { signature: string; account: CliAccount; folder: string }>();
-	for (const account of addedCliAccounts()) {
-		const raw = account.provider === CLAUDE_CODE_PROVIDER ? account.settings.configDir : account.settings.appDataDir;
-		if (!account.enabled || !raw) continue;
-		const folder = resolveAccountPath(raw);
-		desired.set(providerIdForAccount(account), { signature: `${account.name}:${folder}`, account, folder });
+export function syncAccountProviders(models: MutableModels): void {
+	const config = modelPickerConfigStore.read();
+	const desired = new Map<string, () => void>();
+
+	for (const account of extraAccountsOf(config, CLAUDE_CODE_PROVIDER)) {
+		if (!account.enabled || !account.settings.configDir) continue;
+		const providerId = providerIdForAccount(account);
+		const configDir = resolveAccountPath(account.settings.configDir);
+		const sig = `cc:${account.name}:${configDir}`;
+		desired.set(providerId, () => {
+			if (registeredAccountProviders.get(providerId) === sig && models.getProvider(providerId)) return;
+			models.setProvider(
+				createClaudeCodeProvider(
+					createClaudeCodeAccountStream(configDir),
+					providerId,
+					`Claude Code (${account.name})`,
+				),
+			);
+			registeredAccountProviders.set(providerId, sig);
+		});
 	}
-	for (const id of [...registeredAccountProviders.keys()]) {
-		if (desired.has(id)) continue;
-		models.deleteProvider(id);
-		registeredAccountProviders.delete(id);
+
+	if (antigravitySwitchOn()) {
+		for (const account of extraAccountsOf(config, ANTIGRAVITY_PROVIDER)) {
+			if (!account.enabled || !account.settings.appDataDir) continue;
+			const providerId = providerIdForAccount(account);
+			const appDataDir = resolveAccountPath(account.settings.appDataDir);
+			const sig = `ag:${account.name}:${appDataDir}`;
+			desired.set(providerId, () => {
+				if (registeredAccountProviders.get(providerId) === sig && models.getProvider(providerId)) return;
+				const host = antigravityAccountHost(account.id);
+				const stream = createAntigravityStreamFunction({
+					runtime: () => antigravityRuntimeForAccount(account.id, appDataDir),
+					host: () => host,
+				});
+				models.setProvider(
+					createAntigravityProvider(stream, () => host.models(), providerId, `Antigravity (${account.name})`),
+				);
+				registeredAccountProviders.set(providerId, sig);
+			});
+		}
 	}
-	for (const [id, { signature, account, folder }] of desired) {
-		if (registeredAccountProviders.get(id) === signature && models.getProvider(id)) continue;
-		models.setProvider(createAccountProvider(account, folder));
-		registeredAccountProviders.set(id, signature);
+
+	for (const existingId of [...registeredAccountProviders.keys()]) {
+		if (!desired.has(existingId)) {
+			models.deleteProvider(existingId);
+			registeredAccountProviders.delete(existingId);
+		}
 	}
+	for (const register of desired.values()) register();
+}
+
+export function installAccountProviderSync(): void {
+	configureAccountProviderSync(syncAccountProviders);
 }
 
 export function extraAccountCatalogRows(): CatalogProvider[] {
-	return addedCliAccounts().map((account) => ({ id: providerIdForAccount(account), envVar: "", keyPresent: accountUsable(account) }));
+	const config = modelPickerConfigStore.read();
+	const rows: CatalogProvider[] = [];
+	const ccAvail = claudeCodeAvailable();
+	for (const account of extraAccountsOf(config, CLAUDE_CODE_PROVIDER)) {
+		rows.push({
+			id: providerIdForAccount(account),
+			envVar: "",
+			keyPresent: ccAvail && account.enabled && Boolean(account.settings.configDir),
+		});
+	}
+	if (antigravitySwitchOn()) {
+		const installed = antigravityInstalled();
+		for (const account of extraAccountsOf(config, ANTIGRAVITY_PROVIDER)) {
+			rows.push({
+				id: providerIdForAccount(account),
+				envVar: "",
+				keyPresent: installed && account.enabled && Boolean(account.settings.appDataDir),
+			});
+		}
+	}
+	return rows;
 }
 
 export function chatGPTCatalogRows(): CatalogProvider[] {
 	const connected = chatGPTConnectedAccounts();
-	if (connected.length <= 1) return [{ id: CHATGPT_PROVIDER, envVar: "", keyPresent: chatGPTConnected() }];
-	return connected.map((account) => ({ id: formatAccountProvider(CHATGPT_PROVIDER, account.id), envVar: "", keyPresent: true }));
-}
-
-function defaultProviderLabel(base: string): string {
-	switch (base) {
-		case CHATGPT_PROVIDER: {
-			const { accounts, activeId } = chatGPTStatus();
-			const email = accounts.find((a) => a.id === activeId)?.email;
-			return email ? `ChatGPT · ${email}` : "ChatGPT";
-		}
-		case CLAUDE_CODE_PROVIDER:
-			return "Claude Code";
-		case ANTIGRAVITY_PROVIDER:
-			return "Antigravity";
-		case CUSTOM_PROVIDER.id:
-			return CUSTOM_PROVIDER.label;
-		default:
-			return (NATIVE_SUBSCRIPTIONS.find((p) => p.logicalId === base) ?? AUTH_PROVIDER_KEYS.find((p) => p.id === base))?.label ?? base;
+	if (connected.length <= 1) {
+		return [{ id: CHATGPT_PROVIDER, envVar: "", keyPresent: chatGPTConnected() }];
 	}
+	return connected.map((account) => ({
+		id: formatAccountProvider(CHATGPT_PROVIDER, account.id),
+		envVar: "",
+		keyPresent: true,
+	}));
 }
 
-/** Label and account badge per connected catalog provider. A badge shows on a customized
- *  account, and on every account of a provider that has more than one. */
-export function buildProviderMeta(rows: readonly CatalogProvider[]): Record<string, CatalogProviderDisplayMeta> {
-	const customized = new Map<string, ProviderAccount>();
-	for (const account of modelPickerConfigStore.read().accounts) {
-		customized.set(providerIdForAccount(account), account);
+function defaultProviderLabel(id: string): string {
+	const base = baseProviderOf(id) ?? id;
+	if (base === CHATGPT_PROVIDER) {
+		const status = chatGPTStatus();
+		const active = status.accounts.find((a) => a.id === status.activeId);
+		return active?.email ? `ChatGPT · ${active.email}` : "ChatGPT";
+	}
+	if (base === CLAUDE_CODE_PROVIDER) return "Claude Code";
+	if (base === ANTIGRAVITY_PROVIDER) return "Antigravity";
+	if (base === CUSTOM_PROVIDER.id) return CUSTOM_PROVIDER.label;
+	const native = NATIVE_SUBSCRIPTIONS.find((p) => p.logicalId === base);
+	if (native) return native.label;
+	const keyInfo = AUTH_PROVIDER_KEYS.find((p) => p.id === base);
+	return keyInfo?.label ?? base;
+}
+
+export interface ProviderDisplayMeta {
+	label: string;
+	baseProvider: string;
+	badge?: string;
+	badgeColor?: string;
+	accountId?: string;
+}
+
+/** Build display metadata map (label, baseProvider, accent-colored badge) for catalog providers without mutating CatalogProvider shape. */
+export function buildProviderMeta(rows: readonly CatalogProvider[]): Record<string, ProviderDisplayMeta> {
+	const config = modelPickerConfigStore.read();
+	const byProviderId = new Map<string, ProviderAccount>();
+	for (const account of config.accounts) {
+		byProviderId.set(providerIdForAccount(account), account);
 		if (account.provider === CHATGPT_PROVIDER && account.settings.registrationId) {
-			customized.set(formatAccountProvider(CHATGPT_PROVIDER, account.settings.registrationId), account);
+			byProviderId.set(formatAccountProvider(CHATGPT_PROVIDER, account.settings.registrationId), account);
 		}
 	}
-	const emails = new Map(chatGPTConnectedAccounts().map((a) => [a.id, a.email]));
-	const byBase = Map.groupBy(rows.filter((row) => row.keyPresent), (row) => baseProviderOf(row.id));
-	return Object.fromEntries(
-		[...byBase].flatMap(([base, siblings]) =>
-			siblings.map((row, index): [string, CatalogProviderDisplayMeta] => {
-				const { accountId } = parseAccountProvider(row.id);
-				const custom = customized.get(row.id);
-				const email = base === CHATGPT_PROVIDER && accountId ? emails.get(accountId) : undefined;
-				const label = custom?.name ?? email ?? defaultProviderLabel(base);
-				const auto = defaultBadgeFor(row.id === base ? "Default" : label, index);
-				const badge = custom
-					? { badge: badgeLetterFromName(custom.name, index), badgeColor: custom.accentColor }
-					: siblings.length > 1 && { badge: auto.badge, badgeColor: auto.color };
-				return [row.id, { baseProvider: base, label, ...badge, ...(accountId ? { accountId } : {}) }];
-			}),
-		),
-	);
+	const chatgptById = new Map(chatGPTConnectedAccounts().map((a) => [a.id, a]));
+	const countByBase = new Map<string, number>();
+	for (const row of rows) {
+		if (!row.keyPresent) continue;
+		const base = baseProviderOf(row.id) ?? row.id;
+		countByBase.set(base, (countByBase.get(base) ?? 0) + 1);
+	}
+	const seenByBase = new Map<string, number>();
+	const out: Record<string, ProviderDisplayMeta> = {};
+	for (const row of rows) {
+		if (!row.keyPresent) continue;
+		const base = baseProviderOf(row.id) ?? row.id;
+		const accountId = row.id.includes("@") ? row.id.slice(row.id.indexOf("@") + 1) : undefined;
+		const custom = byProviderId.get(row.id);
+		const cgAccount = base === CHATGPT_PROVIDER && accountId ? chatgptById.get(accountId) : undefined;
+		const label = custom?.name ?? cgAccount?.email ?? defaultProviderLabel(row.id);
+		const multi = (countByBase.get(base) ?? 0) > 1;
+		const idx = seenByBase.get(base) ?? 0;
+		seenByBase.set(base, idx + 1);
+		const auto = multi ? defaultBadgeFor(row.id === base ? "Default" : label, idx) : undefined;
+		const badge = custom ? badgeLetterFromName(custom.name, idx) : auto?.badge;
+		const badgeColor = custom?.accentColor ?? auto?.color;
+		out[row.id] = {
+			baseProvider: base,
+			label,
+			...(badge ? { badge } : {}),
+			...(badgeColor ? { badgeColor } : {}),
+			...(accountId ? { accountId } : {}),
+		};
+	}
+	return out;
 }
 
-function dirExistsOnDisk(dir: string): boolean {
+function dirExistsOnDisk(dir: string | undefined): boolean {
+	if (!dir) return false;
 	try {
 		return fs.statSync(/* turbopackIgnore: true */ resolveAccountPath(dir)).isDirectory();
 	} catch {
@@ -226,278 +305,333 @@ function dirExistsOnDisk(dir: string): boolean {
 	}
 }
 
-function accountStatus(account: ProviderAccount, index: number): ProviderAccountStatus {
-	const isDefault = account.id === DEFAULT_ACCOUNT_ID;
-	const base = { providerId: providerIdForAccount(account), badge: badgeLetterFromName(account.name, index), isDefault };
-	switch (account.provider) {
-		case CLAUDE_CODE_PROVIDER: {
-			const { configDir } = account.settings;
-			return { ...account, ...base, ...(configDir ? { dirExists: dirExistsOnDisk(configDir) } : {}) };
+function buildAccountStatuses(config: ModelPickerConfig): ProviderAccountStatus[] {
+	const installed = antigravityInstalled();
+	return config.accounts.map((account, idx) => {
+		const providerId = providerIdForAccount(account);
+		const baseStatus: ProviderAccountStatus = {
+			id: account.id,
+			provider: account.provider,
+			providerId,
+			name: account.name,
+			badge: badgeLetterFromName(account.name, idx),
+			accentColor: account.accentColor,
+			enabled: account.enabled,
+			isDefault: account.id === DEFAULT_ACCOUNT_ID,
+			settings: account.settings,
+		};
+		if (account.provider === CLAUDE_CODE_PROVIDER && account.settings.configDir) {
+			baseStatus.dirExists = dirExistsOnDisk(account.settings.configDir);
 		}
-		case ANTIGRAVITY_PROVIDER: {
-			if (isDefault) return { ...account, ...base };
-			const { message, signingIn } = checkStateOf(account.id);
-			return {
-				...account,
-				...base,
-				installed: antigravityInstalled(),
-				models: account.settings.models?.length ?? 0,
-				...(message ? { problem: message } : {}),
-				...(signingIn ? { signingIn } : {}),
-			};
+		if (account.provider === ANTIGRAVITY_PROVIDER && account.id !== DEFAULT_ACCOUNT_ID) {
+			const state = accountCheckState(account.id);
+			baseStatus.installed = installed;
+			baseStatus.models = account.settings.models?.length ?? 0;
+			if (state.message) baseStatus.problem = state.message;
+			if (state.signingIn) baseStatus.signingIn = true;
 		}
-		case CHATGPT_PROVIDER:
-			return { ...account, ...base };
-		default:
-			return assertNever(account);
-	}
+		return baseStatus;
+	});
 }
 
 export function modelPickerSnapshot(): ModelPickerApiResponse {
 	const config = modelPickerConfigStore.read();
-	return { config, accounts: config.accounts.map(accountStatus), antigravityAvailable: antigravitySwitchOn() };
+	return {
+		config,
+		accounts: buildAccountStatuses(config),
+		antigravityAvailable: antigravitySwitchOn(),
+	};
 }
 
-function recordFailedCheck(accountId: string, problem: string): void {
-	checkStateOf(accountId).message = problem;
+function recordAccountFailedCheck(accountId: string, problem: string | undefined): void {
+	accountCheckState(accountId).message = problem;
 	try {
-		patchAntigravitySettings(accountId, ({ checkedAt: _stale, ...settings }) => settings);
+		modelPickerConfigStore.update((current) => ({
+			accounts: current.accounts.map((a) =>
+				a.provider === ANTIGRAVITY_PROVIDER && a.id === accountId
+					? { ...a, settings: { ...a.settings, checkedAt: undefined } }
+					: a,
+			),
+		}));
 	} catch {
 		console.error("Antigravity account: could not record failed check.");
 	}
 }
 
-/** An added Antigravity account that can be probed now, or why not. */
-type ProbeTarget = { kind: "ready"; folder: string } | { kind: "unknown" } | { kind: "disabled" } | { kind: "not-installed" };
-function probeTarget(accountId: string): ProbeTarget {
-	const account = antigravitySwitchOn() && accountId !== DEFAULT_ACCOUNT_ID ? findAccount(ANTIGRAVITY_PROVIDER, accountId) : undefined;
-	if (!account?.settings.appDataDir) return { kind: "unknown" };
-	if (!account.enabled) return { kind: "disabled" };
-	if (!antigravityInstalled()) return { kind: "not-installed" };
-	return { kind: "ready", folder: resolveAccountPath(account.settings.appDataDir) };
-}
-
-/** List the account's models through its agent. A newer check or sign-in supersedes this one. */
-async function checkAntigravityAccount(accountId: string): Promise<void> {
-	const target = probeTarget(accountId);
-	if (target.kind === "unknown") return;
-	const state = checkStateOf(accountId);
+export async function checkAntigravityAccountConnection(
+	accountId: string,
+	probe?: () => Promise<ConnectionCheck>,
+): Promise<ModelPickerApiResponse> {
+	const config = modelPickerConfigStore.read();
+	const account = findAccountRecord(config, ANTIGRAVITY_PROVIDER, accountId);
+	if (!account || account.id === DEFAULT_ACCOUNT_ID || !account.settings.appDataDir || !antigravitySwitchOn()) {
+		return modelPickerSnapshot();
+	}
+	const state = accountCheckState(accountId);
 	const generation = ++state.generation;
-	if (target.kind === "disabled") {
+	if (!account.enabled) {
 		state.message = undefined;
-		return;
+		return modelPickerSnapshot();
 	}
-	if (target.kind === "not-installed") return recordFailedCheck(accountId, AntigravityMessage.NotInstalled);
+	if (!antigravityInstalled()) {
+		recordAccountFailedCheck(accountId, AntigravityMessage.NotInstalled);
+		return modelPickerSnapshot();
+	}
 	initAuthEnv();
+	const appDataDir = resolveAccountPath(account.settings.appDataDir);
+	const runProbe = probe ?? (() => checkAntigravityAgent(antigravityRuntimeForAccount(accountId, appDataDir)));
+	let result: ConnectionCheck;
 	try {
-		const { models, agentVersion } = await checkAntigravityAgent(antigravityRuntimeForAccount(accountId, target.folder));
-		if (state.generation !== generation) return;
-		patchAntigravitySettings(accountId, ({ agentVersion: _previous, ...settings }) => ({
-			...settings,
-			models: mergeModels(settings.models ?? [], models),
-			...(agentVersion ? { agentVersion } : {}),
-			checkedAt: new Date().toISOString(),
-		}));
-		state.message = undefined;
+		result = await runProbe();
 	} catch (error) {
-		if (state.generation === generation) recordFailedCheck(accountId, describeAgentError(error));
+		if (state.generation !== generation) return modelPickerSnapshot();
+		recordAccountFailedCheck(accountId, describeAgentError(error));
+		return modelPickerSnapshot();
 	}
+	if (state.generation !== generation) return modelPickerSnapshot();
+	modelPickerConfigStore.update((current) => ({
+		accounts: current.accounts.map((a) =>
+			a.provider === ANTIGRAVITY_PROVIDER && a.id === accountId
+				? {
+						...a,
+						settings: {
+							...a.settings,
+							models: mergeModels(a.settings.models ?? [], result.models),
+							agentVersion: result.agentVersion ?? undefined,
+							checkedAt: new Date().toISOString(),
+						},
+					}
+				: a,
+		),
+	}));
+	state.message = undefined;
+	return modelPickerSnapshot();
 }
 
-async function signInAntigravityAccount(accountId: string): Promise<void> {
-	const target = probeTarget(accountId);
-	if (target.kind === "unknown" || target.kind === "disabled") return;
-	const state = checkStateOf(accountId);
-	if (state.signingIn) return;
-	if (target.kind === "not-installed") return recordFailedCheck(accountId, AntigravityMessage.NotInstalled);
+export async function signInAntigravityAccount(accountId: string): Promise<ModelPickerApiResponse> {
+	const config = modelPickerConfigStore.read();
+	const account = findAccountRecord(config, ANTIGRAVITY_PROVIDER, accountId);
+	if (!account || account.id === DEFAULT_ACCOUNT_ID || !account.enabled || !account.settings.appDataDir || !antigravitySwitchOn()) {
+		return modelPickerSnapshot();
+	}
+	const state = accountCheckState(accountId);
+	if (state.signingIn) return modelPickerSnapshot();
+	if (!antigravityInstalled()) {
+		recordAccountFailedCheck(accountId, AntigravityMessage.NotInstalled);
+		return modelPickerSnapshot();
+	}
 	state.signingIn = true;
 	const generation = ++state.generation;
-	const superseded = () => state.generation !== generation || !findAccount(ANTIGRAVITY_PROVIDER, accountId)?.enabled;
+	const superseded = () => {
+		const latest = findAccountRecord(modelPickerConfigStore.read(), ANTIGRAVITY_PROVIDER, accountId);
+		return state.generation !== generation || !latest?.enabled;
+	};
 	try {
-		initAuthEnv();
-		await antigravityRuntimeForAccount(accountId, target.folder).signIn();
-		if (!superseded()) await checkAntigravityAccount(accountId);
-	} catch (error) {
-		if (!superseded()) recordFailedCheck(accountId, describeAgentError(error));
+		let signedIn = false;
+		try {
+			initAuthEnv();
+			const runtime = antigravityRuntimeForAccount(accountId, resolveAccountPath(account.settings.appDataDir));
+			await runtime.signIn();
+			signedIn = true;
+		} catch (error) {
+			if (!superseded()) recordAccountFailedCheck(accountId, describeAgentError(error));
+		}
+		if (signedIn && !superseded()) await checkAntigravityAccountConnection(accountId);
 	} finally {
 		state.signingIn = false;
 	}
+	return modelPickerSnapshot();
 }
 
-class Refusal extends Error {
-	constructor(readonly status: number, message: string) {
-		super(message);
-	}
-}
-
-type Body = Record<string, unknown>;
-const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
-
-function requiredId(body: Body): string {
-	const id = text(body.id);
-	if (!id) throw new Refusal(400, "Account id is required.");
-	return id;
-}
-
-function accountRef(body: Body): { provider: AccountProviderKind; id: string } {
-	const id = text(body.id);
-	if (!isAccountProviderKind(body.provider) || !id) throw new Refusal(400, "Provider and account id are required.");
-	return { provider: body.provider, id };
-}
-
-const makeProfileDir = (dir: string) => fs.mkdirSync(/* turbopackIgnore: true */ resolveAccountPath(dir), { recursive: true, mode: 0o700 });
-
-/** A new account's record; a CLI account without a named folder gets a managed one. */
-function newAccount(provider: AccountProviderKind, identity: Omit<ProviderAccount, "provider" | "settings">, raw: Body): ProviderAccount {
-	const { id } = identity;
-	const isDefault = id === DEFAULT_ACCOUNT_ID;
-	switch (provider) {
-		case CLAUDE_CODE_PROVIDER: {
-			if (isDefault) return { ...identity, provider, settings: {} };
-			const named = text(raw.configDir);
-			const configDir = named || managedClaudeCodeDir(id);
-			if (!named) makeProfileDir(configDir);
-			return { ...identity, provider, settings: { configDir } };
-		}
-		case ANTIGRAVITY_PROVIDER: {
-			if (isDefault) return { ...identity, provider, settings: {} };
-			const appDataDir = text(raw.appDataDir) || managedAntigravityDir(id);
-			makeProfileDir(appDataDir);
-			return { ...identity, provider, settings: { appDataDir, models: [] } };
-		}
-		case CHATGPT_PROVIDER: {
-			const registrationId = text(raw.registrationId) || (isDefault ? "" : id);
-			return { ...identity, provider, settings: registrationId ? { registrationId } : {} };
-		}
-		default:
-			return assertNever(provider);
-	}
-}
-
-function addAccount(body: Body): void {
-	const { provider } = body;
-	if (!isAccountProviderKind(provider)) throw new Refusal(400, "Invalid provider kind.");
-	if (provider === ANTIGRAVITY_PROVIDER && !antigravitySwitchOn()) throw new Refusal(404, "Antigravity is unavailable.");
-	const name = text(body.name);
-	if (!name) throw new Refusal(400, "Account name is required.");
-	const { accounts } = modelPickerConfigStore.read();
-	const id = text(body.id) || slugifyAccountId(name, accounts.filter((a) => a.provider === provider).map((a) => a.id));
-	const accentColor = isBadgeColor(body.accentColor) ? body.accentColor : defaultBadgeFor(name, accounts.length + 1).color;
-	const account = newAccount(provider, { id, name, accentColor, enabled: true }, recordOr(body.settings));
-	modelPickerConfigStore.update((c) => ({ accounts: [...c.accounts.filter((a) => a.provider !== provider || a.id !== id), account] }));
-}
-
-function editedAccount(account: ProviderAccount, body: Body): ProviderAccount {
-	const identity = {
-		name: text(body.name) || account.name,
-		accentColor: isBadgeColor(body.accentColor) ? body.accentColor : account.accentColor,
-		enabled: typeof body.enabled === "boolean" ? body.enabled : account.enabled,
-	};
-	const raw = recordOr(body.settings);
-	switch (account.provider) {
-		case CLAUDE_CODE_PROVIDER: {
-			const configDir = text(raw.configDir);
-			return { ...account, ...identity, settings: { ...account.settings, ...(configDir ? { configDir } : {}) } };
-		}
-		case ANTIGRAVITY_PROVIDER: {
-			const appDataDir = text(raw.appDataDir);
-			return { ...account, ...identity, settings: { ...account.settings, ...(appDataDir ? { appDataDir } : {}) } };
-		}
-		case CHATGPT_PROVIDER:
-			return { ...account, ...identity };
-		default:
-			return assertNever(account);
-	}
-}
-
-/** Edit an account; the first edit of a default or ChatGPT account creates its record. */
-function updateAccount(body: Body): void {
-	const { provider, id } = accountRef(body);
-	if (!findAccount(provider, id)) {
-		const name = text(body.name);
-		if (!name) throw new Refusal(404, "Account not found.");
-		modelPickerConfigStore.update(({ accounts }) => {
-			const identity = { id, name, accentColor: defaultBadgeFor(name, accounts.length).color, enabled: true };
-			const created: ProviderAccount =
-				provider === CHATGPT_PROVIDER
-					? { ...identity, provider, settings: id === DEFAULT_ACCOUNT_ID ? {} : { registrationId: id } }
-					: { ...identity, provider, settings: {} } satisfies CliAccount;
-			return { accounts: [...accounts, editedAccount(created, { ...body, settings: undefined })] };
-		});
-		return;
-	}
-	if (provider === ANTIGRAVITY_PROVIDER && id !== DEFAULT_ACCOUNT_ID && body.enabled === false) stopAntigravityAccountRuntime(id);
-	modelPickerConfigStore.update((c) => ({
-		accounts: c.accounts.map((a) => (a.provider === provider && a.id === id ? editedAccount(a, body) : a)),
-	}));
-}
-
-function deleteAccount(body: Body): void {
-	const { provider, id } = accountRef(body);
-	const isDefault = id === DEFAULT_ACCOUNT_ID;
-	if (provider === ANTIGRAVITY_PROVIDER && !isDefault) {
-		stopAntigravityAccountRuntime(id);
-		checkStates().delete(id);
-	}
-	modelPickerConfigStore.update((c) => {
-		const accounts = c.accounts.filter((a) => a.provider !== provider || a.id !== id);
-		if (isDefault) return { accounts };
-		const providerId = formatAccountProvider(provider, id);
-		const { [providerId]: _hidden, ...hiddenModels } = c.hiddenModels;
-		const { [providerId]: _order, ...modelOrder } = c.modelOrder;
-		return { accounts, hiddenModels, modelOrder, favorites: c.favorites.filter((f) => f.provider !== providerId) };
-	});
-}
-
-const ACTIONS = new Map<unknown, (body: Body) => void | Promise<void>>([
-	["addAccount", addAccount],
-	["updateAccount", updateAccount],
-	["deleteAccount", deleteAccount],
-	["checkAntigravityAccount", (body) => checkAntigravityAccount(requiredId(body))],
-	["signInAntigravityAccount", (body) => signInAntigravityAccount(requiredId(body))],
-]);
-
-function savePreferences(body: Body): void {
-	modelPickerConfigStore.update((): Partial<ModelPickerConfig> => ({
-		...(Object.hasOwn(body, "favorites") ? { favorites: sanitizeFavorites(body.favorites) } : {}),
-		...(Object.hasOwn(body, "hiddenModels") ? { hiddenModels: sanitizeStringListMap(body.hiddenModels) } : {}),
-		...(Object.hasOwn(body, "modelOrder") ? { modelOrder: sanitizeStringListMap(body.modelOrder) } : {}),
-	}));
-}
-
-function crossOrigin(request: Request): boolean {
+function sameOriginAllowed(request: Request): boolean {
+	if (request.method === "GET") return true;
 	const origin = subscriptionRequestOrigin(request);
 	const supplied = request.headers.get("origin");
-	return request.headers.get("sec-fetch-site") === "cross-site" || (supplied !== null && Boolean(origin) && supplied !== origin);
-}
-
-/** Apply one request; the status to answer with. */
-async function applyRequest(request: Request): Promise<number> {
-	if (request.method === "GET") return 200;
-	if (crossOrigin(request)) throw new Refusal(403, "Model picker settings require a same-origin request.");
-	const body: unknown = await request.json().catch(() => null);
-	if (!isRecord(body)) throw new Refusal(400, "Expected a JSON object body.");
-	if (request.method === "PUT") {
-		savePreferences(body);
-		return 200;
-	}
-	if (request.method !== "POST") throw new Refusal(405, "Method not allowed");
-	const action = ACTIONS.get(body.action);
-	if (!action) throw new Refusal(400, `Unknown action "${typeof body.action === "string" ? body.action : ""}".`);
-	await action(body);
-	return body.action === "addAccount" ? 201 : 200;
+	if (request.headers.get("sec-fetch-site") === "cross-site") return false;
+	if (supplied !== null && origin && supplied !== origin) return false;
+	return true;
 }
 
 export async function modelPickerResponse(request: Request): Promise<Response> {
-	const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-	try {
-		const status = await applyRequest(request);
-		return Response.json(modelPickerSnapshot(), { status, headers });
-	} catch (error) {
-		if (!(error instanceof Refusal)) throw error;
-		return Response.json({ error: error.message }, { status: error.status, headers });
+	if (!sameOriginAllowed(request)) {
+		return Response.json({ error: "Model picker settings require a same-origin request." }, { status: 403, headers: HEADERS });
 	}
+	if (request.method === "GET") {
+		return Response.json(modelPickerSnapshot(), { headers: HEADERS });
+	}
+	const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+	if (!body || typeof body !== "object" || Array.isArray(body)) {
+		return Response.json({ error: "Expected a JSON object body." }, { status: 400, headers: HEADERS });
+	}
+
+	if (request.method === "PUT") {
+		modelPickerConfigStore.update((current) => {
+			const next: ModelPickerConfig = { ...current };
+			if (Object.hasOwn(body, "favorites")) {
+				next.favorites = sanitizeModelPickerConfig({ favorites: body.favorites }).favorites;
+			}
+			if (Object.hasOwn(body, "hiddenModels")) {
+				next.hiddenModels = sanitizeModelPickerConfig({ hiddenModels: body.hiddenModels }).hiddenModels;
+			}
+			if (Object.hasOwn(body, "modelOrder")) {
+				next.modelOrder = sanitizeModelPickerConfig({ modelOrder: body.modelOrder }).modelOrder;
+			}
+			return next;
+		});
+		return Response.json(modelPickerSnapshot(), { headers: HEADERS });
+	}
+
+	if (request.method === "POST") {
+		const action = typeof body.action === "string" ? body.action : "";
+		switch (action) {
+			case "addAccount": {
+				const provider = body.provider;
+				if (!isAccountProviderKind(provider)) {
+					return Response.json({ error: "Invalid provider kind." }, { status: 400, headers: HEADERS });
+				}
+				if (provider === ANTIGRAVITY_PROVIDER && !antigravitySwitchOn()) {
+					return Response.json({ error: "Antigravity is unavailable." }, { status: 404, headers: HEADERS });
+				}
+				const name = typeof body.name === "string" ? body.name.trim() : "";
+				if (!name) return Response.json({ error: "Account name is required." }, { status: 400, headers: HEADERS });
+				const current = modelPickerConfigStore.read();
+				const sameProviderIds = current.accounts.filter((a) => a.provider === provider).map((a) => a.id);
+				const explicitId = typeof body.id === "string" ? body.id.trim() : "";
+				const id = explicitId || slugifyAccountId(name, sameProviderIds);
+				const fallback = defaultBadgeFor(name, current.accounts.length + 1);
+				const accentColor = isBadgeColor(body.accentColor) ? body.accentColor : fallback.color;
+				const rawSettings =
+					body.settings && typeof body.settings === "object" && !Array.isArray(body.settings)
+						? (body.settings as Record<string, unknown>)
+						: {};
+				const settings: ProviderAccount["settings"] = {};
+				if (provider === CLAUDE_CODE_PROVIDER && id !== DEFAULT_ACCOUNT_ID) {
+					const rawDir = typeof rawSettings.configDir === "string" ? rawSettings.configDir.trim() : "";
+					const configDir = rawDir || managedClaudeCodeDir(id);
+					if (!rawDir) fs.mkdirSync(/* turbopackIgnore: true */ resolveAccountPath(configDir), { recursive: true, mode: 0o700 });
+					settings.configDir = configDir;
+				} else if (provider === ANTIGRAVITY_PROVIDER && id !== DEFAULT_ACCOUNT_ID) {
+					const rawDir = typeof rawSettings.appDataDir === "string" ? rawSettings.appDataDir.trim() : "";
+					const appDataDir = rawDir || managedAntigravityDir(id);
+					fs.mkdirSync(/* turbopackIgnore: true */ resolveAccountPath(appDataDir), { recursive: true, mode: 0o700 });
+					settings.appDataDir = appDataDir;
+					settings.models = [];
+				} else if (provider === CHATGPT_PROVIDER) {
+					const regId = typeof rawSettings.registrationId === "string" ? rawSettings.registrationId.trim() : id !== DEFAULT_ACCOUNT_ID ? id : undefined;
+					if (regId) settings.registrationId = regId;
+				}
+				const record: ProviderAccount = { id, provider, name, accentColor, enabled: true, settings };
+				modelPickerConfigStore.update((c) => {
+					const filtered = c.accounts.filter((a) => !(a.provider === provider && a.id === id));
+					return { accounts: [...filtered, record] };
+				});
+				return Response.json(modelPickerSnapshot(), { status: 201, headers: HEADERS });
+			}
+			case "updateAccount": {
+				const provider = body.provider;
+				const id = typeof body.id === "string" ? body.id.trim() : "";
+				if (!isAccountProviderKind(provider) || !id) {
+					return Response.json({ error: "Provider and account id are required." }, { status: 400, headers: HEADERS });
+				}
+				const current = modelPickerConfigStore.read();
+				const existing = findAccountRecord(current, provider, id);
+				if (!existing) {
+					// Upsert customization record for default accounts or ChatGPT OAuth accounts.
+					const name = typeof body.name === "string" ? body.name.trim() : "";
+					if (!name) return Response.json({ error: "Account not found." }, { status: 404, headers: HEADERS });
+					const fallback = defaultBadgeFor(name, current.accounts.length);
+					const accentColor = isBadgeColor(body.accentColor) ? body.accentColor : fallback.color;
+					const settings: ProviderAccount["settings"] =
+						provider === CHATGPT_PROVIDER && id !== DEFAULT_ACCOUNT_ID ? { registrationId: id } : {};
+					const created: ProviderAccount = {
+						id,
+						provider,
+						name,
+						accentColor,
+						enabled: typeof body.enabled === "boolean" ? body.enabled : true,
+						settings,
+					};
+					modelPickerConfigStore.update((c) => ({ accounts: [...c.accounts, created] }));
+					return Response.json(modelPickerSnapshot(), { headers: HEADERS });
+				}
+				if (provider === ANTIGRAVITY_PROVIDER && id !== DEFAULT_ACCOUNT_ID && body.enabled === false) {
+					stopAntigravityAccountRuntime(id);
+				}
+				const rawSettings =
+					body.settings && typeof body.settings === "object" && !Array.isArray(body.settings)
+						? (body.settings as Record<string, unknown>)
+						: undefined;
+				modelPickerConfigStore.update((c) => ({
+					accounts: c.accounts.map((a) => {
+						if (a.provider !== provider || a.id !== id) return a;
+						const nextSettings = { ...a.settings };
+						if (rawSettings) {
+							if (provider === CLAUDE_CODE_PROVIDER && typeof rawSettings.configDir === "string" && rawSettings.configDir.trim()) {
+								nextSettings.configDir = rawSettings.configDir.trim();
+							}
+							if (provider === ANTIGRAVITY_PROVIDER && typeof rawSettings.appDataDir === "string" && rawSettings.appDataDir.trim()) {
+								nextSettings.appDataDir = rawSettings.appDataDir.trim();
+							}
+						}
+						return {
+							...a,
+							...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
+							...(isBadgeColor(body.accentColor) ? { accentColor: body.accentColor } : {}),
+							...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
+							settings: nextSettings,
+						};
+					}),
+				}));
+				return Response.json(modelPickerSnapshot(), { headers: HEADERS });
+			}
+			case "deleteAccount": {
+				const provider = body.provider;
+				const id = typeof body.id === "string" ? body.id.trim() : "";
+				if (!isAccountProviderKind(provider) || !id) {
+					return Response.json({ error: "Provider and account id are required." }, { status: 400, headers: HEADERS });
+				}
+				if (provider === ANTIGRAVITY_PROVIDER && id !== DEFAULT_ACCOUNT_ID) {
+					stopAntigravityAccountRuntime(id);
+					accountProblemMap().delete(id);
+				}
+				const providerId = formatAccountProvider(provider, id);
+				modelPickerConfigStore.update((c) => {
+					const hiddenModels = { ...c.hiddenModels };
+					const modelOrder = { ...c.modelOrder };
+					if (id !== DEFAULT_ACCOUNT_ID) {
+						delete hiddenModels[providerId];
+						delete modelOrder[providerId];
+					}
+					return {
+						accounts: c.accounts.filter((a) => !(a.provider === provider && a.id === id)),
+						...(id !== DEFAULT_ACCOUNT_ID
+							? { favorites: c.favorites.filter((f) => f.provider !== providerId) }
+							: {}),
+						hiddenModels,
+						modelOrder,
+					};
+				});
+				return Response.json(modelPickerSnapshot(), { headers: HEADERS });
+			}
+			case "checkAntigravityAccount": {
+				const id = typeof body.id === "string" ? body.id.trim() : "";
+				if (!id) return Response.json({ error: "Account id is required." }, { status: 400, headers: HEADERS });
+				return Response.json(await checkAntigravityAccountConnection(id), { headers: HEADERS });
+			}
+			case "signInAntigravityAccount": {
+				const id = typeof body.id === "string" ? body.id.trim() : "";
+				if (!id) return Response.json({ error: "Account id is required." }, { status: 400, headers: HEADERS });
+				return Response.json(await signInAntigravityAccount(id), { headers: HEADERS });
+			}
+			default:
+				return Response.json({ error: `Unknown action "${action}".` }, { status: 400, headers: HEADERS });
+		}
+	}
+
+	return Response.json({ error: "Method not allowed" }, { status: 405, headers: HEADERS });
 }
 
-// Keep Pi's providers in step with the saved accounts once this server module loads.
-configureAccountProviderSync(syncAccountProviders);
+export { isAntigravityProvider, isClaudeCodeProvider };
+
+// Install dynamic multi-account provider sync once this server module loads.
+installAccountProviderSync();

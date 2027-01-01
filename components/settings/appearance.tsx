@@ -259,7 +259,7 @@ export function AppearanceProvider({
 		readSettings()
 			.then((body: { settings?: Record<string, unknown> | null }) => {
 				const next = body.settings?.appearance;
-				setDelta(next && typeof next === "object" ? (next) : undefined);
+				setDelta(next && typeof next === "object" ? (next as AppearanceSettings) : undefined);
 				void refreshThemes();
 			})
 			.catch(() => {/* this window keeps its current appearance */});

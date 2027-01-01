@@ -436,7 +436,7 @@ export function createGraphSimulation(
 				const py = n.y ?? 0;
 				const ux = sumX[ci]! / cnt[ci]! - px;
 				const uy = sumY[ci]! / cnt[ci]! - py;
-				if (orphan?.[i]) {
+				if (orphan && orphan[i]) {
 					// Orphans: full regular-view pull (see the ORPHAN RULE above).
 					n.vx = (n.vx ?? 0) + ux * strength * alpha;
 					n.vy = (n.vy ?? 0) + uy * strength * alpha;

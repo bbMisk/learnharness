@@ -395,7 +395,6 @@ export class ReplyMarkerGuard {
 						if (ch === " " || ch === "\t") break;
 						else this.fenceStage = "dead";
 						break;
-					default: // "info" belongs to an opening fence; "dead" ended the loop.
 				}
 			}
 			if (hasLineEnd && ((this.fenceStage === "ticks" && this.fenceCount >= this.fence.len) || this.fenceStage === "trail")) {
@@ -419,7 +418,6 @@ export class ReplyMarkerGuard {
 				case "info":
 					if (this.fenceChar === "`" && ch === "`") this.fenceStage = "dead";
 					break;
-				default: // "trail" belongs to a closing fence; "dead" ended the loop.
 			}
 		}
 		if (hasLineEnd && ((this.fenceStage === "ticks" && this.fenceCount >= 3) || this.fenceStage === "info")) {

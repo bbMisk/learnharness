@@ -73,12 +73,13 @@ import type { EffectiveModelSpec, EffectiveSlot } from "../core/settings-resolut
 import { AUTH_PROVIDER_KEYS, CUSTOM_PROVIDER } from "../core/auth-keys.ts";
 import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
-import { antigravityCatalogRows } from "./antigravity-config.ts"; // FORK
+import { ANTIGRAVITY_PROVIDER, antigravityAvailable, antigravityCatalogRows } from "./antigravity-config.ts"; // FORK
 import {
 	BACKGROUND_MODEL_ROLES,
 	MODEL_SLOTS,
 	customProviderUsable,
 	type BackgroundModelRole,
+	type ModelSlotName,
 	type ModelsSettings,
 } from "../core/settings.ts";
 
@@ -309,13 +310,13 @@ export function validateModelsSettings(settings: ModelsSettings, stored?: Models
 		if (!slot) continue;
 		const previous = stored?.[name]?.model;
 		if (slot.model && previous && slot.model.provider === previous.provider && slot.model.id === previous.id) continue;
-		const verdict = validateSlotSpec(slot);
+		const verdict = validateSlotSpec(name, slot);
 		if (!verdict.ok) return verdict;
 	}
 	return { ok: true };
 }
 
-function validateSlotSpec(slot: { model?: { provider: string; id: string }; thinkingLevel?: ThinkingLevel }): SettingsValidation {
+function validateSlotSpec(name: ModelSlotName, slot: { model?: { provider: string; id: string }; thinkingLevel?: ThinkingLevel }): SettingsValidation {
 	const providers = connectionProviderIds();
 	if (slot.model) {
 		const { provider, id } = slot.model;

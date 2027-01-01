@@ -32,7 +32,7 @@ export function createPluginWindowOwner(host: PluginHost) {
 				released = true; leases--;
 				const last = ++generation;
 				queueMicrotask(() => {
-					if (leases === 0 && generation === last) { disposed = true; void manager.dispose(); }
+					if (leases === 0 && generation === last) { disposed = true; manager.dispose(); }
 				});
 			};
 		},

@@ -159,7 +159,7 @@ export function PluginTopBarActions({ context, captureContext }: { context: Extr
 			}
 			// Long titles may truncate, but never take the only overflow trigger's slot.
 			if (title) available -= Math.min(title.scrollWidth, Math.max(0, available - 36));
-			const widths = Array.from(probes.current.children).map(child => child.getBoundingClientRect().width);
+			const widths = Array.from(probes.current!.children).map(child => child.getBoundingClientRect().width);
 			setVisible(fitPluginTopBarActions(widths, Math.max(36, available)));
 		};
 		measure();

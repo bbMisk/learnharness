@@ -59,7 +59,7 @@ const mostlyLetters = (s: string) => (s.match(/\p{L}/gu) ?? []).length >= s.repl
 
 function toGlyph(item: TextContentItem): Glyph | null {
 	if (!("str" in item)) return null;
-	const [a, b, c, , x, y] = item.transform.map(Number);
+	const [a, b, c, d, x, y] = item.transform.map(Number);
 	return {
 		str: item.str,
 		rtl: item.dir === "rtl",

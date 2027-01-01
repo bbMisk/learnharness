@@ -41,7 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 		<html
 			lang="en"
 			className={`${theme.mode} ${ui.variable} ${prose.variable}`}
-			style={vars}
+			style={vars as React.CSSProperties}
 			suppressHydrationWarning
 		>
 			<body className="min-h-dvh antialiased">

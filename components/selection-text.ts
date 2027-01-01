@@ -147,7 +147,7 @@ function selectableSlice(chunk: TextChunk, range: Range): boolean {
 	if (!range.intersectsNode(chunk.node)) return false;
 	const element = chunk.node.nodeType === 1 ? (chunk.node as Element) : chunk.node.parentElement;
 	const view = element?.ownerDocument.defaultView;
-	if (element && view?.getComputedStyle(element).userSelect === "none") return false;
+	if (element && view && view.getComputedStyle(element).userSelect === "none") return false;
 	if (chunk.atomic) return true;
 	const length = chunk.end - chunk.start;
 	const from = chunk.node === range.startContainer ? range.startOffset : 0;

@@ -9,11 +9,11 @@ export const JobResult = preloadable(() => import("@/components/job-result").the
 
 /** A failed renderer load stays inside the details instead of reaching the app's error screen. */
 export class JobDetailsBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-	override state = { failed: false };
+	state = { failed: false };
 	static getDerivedStateFromError() {
 		return { failed: true };
 	}
-	override render() {
+	render() {
 		return this.state.failed ? <div className="text-muted-foreground">Details unavailable. Reload to retry.</div> : this.props.children;
 	}
 }

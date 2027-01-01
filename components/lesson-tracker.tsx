@@ -24,7 +24,7 @@ const PHONE_QUERY = "(max-width: 639px)";
 
 function isPhoneWidth(): boolean {
 	try {
-		return window.matchMedia?.(PHONE_QUERY).matches;
+		return window.matchMedia?.(PHONE_QUERY).matches === true;
 	} catch {
 		return false;
 	}

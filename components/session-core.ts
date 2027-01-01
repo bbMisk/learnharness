@@ -688,7 +688,7 @@ export class SessionModel {
 					this.mutate(() => {
 						const idx = this.tail.findIndex((m) => m.id === mid);
 						this.tail =
-							idx === -1 ? [...this.tail, message] : this.tail.with(idx, message);
+							idx === -1 ? [...this.tail, message as LhMessage] : this.tail.with(idx, message as LhMessage);
 					});
 					return true;
 				}
@@ -705,7 +705,7 @@ export class SessionModel {
 				// unambiguous. An explicit message.id (if one ever appears on
 				// the wire) still wins.
 				const id = message.id ?? this.streamingMessageId ?? localId();
-				const withId = { ...message, id };
+				const withId = { ...message, id } as LhMessage;
 				if (agent.type === "message_end") {
 					this.incompleteUsageIds.delete(id);
 					if (message.role === "assistant" && message.stopReason === "error") {
@@ -755,8 +755,8 @@ export class SessionModel {
 				this.mutate(() => {
 					this.tail = [
 						...this.tail,
-						...(agent.toolResults).map(
-							(r) => ({ ...r, id: localId() }),
+						...(agent.toolResults as ToolResultMessage[]).map(
+							(r) => ({ ...r, id: localId() }) as unknown as LhMessage,
 						),
 					];
 				});

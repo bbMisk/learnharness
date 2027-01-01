@@ -72,7 +72,7 @@ export async function DELETE(_request: Request, ctx: { params: Promise<{ segment
 	// file" — valid — never an orphaned ON), then unlink the file.
 	const record = readSettingsRecord();
 	const hadSwitch = record?.agent?.prompts?.[path] === true;
-	if (record?.agent?.prompts?.[path] !== undefined) {
+	if (record && record.agent?.prompts?.[path] !== undefined) {
 		const prompts = { ...record.agent.prompts };
 		delete prompts[path];
 		writeSettingsRecord({ ...record, agent: { ...record.agent, prompts } });

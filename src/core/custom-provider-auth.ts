@@ -13,7 +13,7 @@ export interface CustomAuthBinding {
 export function parseCustomAuthBinding(value: unknown): CustomAuthBinding | undefined {
 	try {
 		const b = typeof value === "string" ? JSON.parse(value) : undefined;
-		if (b?.version !== 1 || typeof b.id !== "string" || !/^[a-f0-9]{32}$/.test(b.id)) return;
+		if (!b || b.version !== 1 || typeof b.id !== "string" || !/^[a-f0-9]{32}$/.test(b.id)) return;
 		if (!["apiKey", "keyless", "disabled"].includes(b.authMode)) return;
 		if (b.authMode !== "disabled" && b.baseUrl === undefined) return;
 		if (b.baseUrl !== undefined && (typeof b.baseUrl !== "string" || !b.baseUrl || normalizeBaseUrl(b.baseUrl) !== b.baseUrl)) return;

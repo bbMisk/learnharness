@@ -9,8 +9,7 @@
  */
 import type { Api, Model, ThinkingLevel, Tool } from "@earendil-works/pi-ai";
 
-import { AcpTransportError, stripUrls } from "./acp-client.ts";
-import { isRecord } from "../../core/guards.ts";
+import { AcpTransportError, isRecord, stripUrls } from "./acp-client.ts";
 import { AntigravityMessage, breachMessage, toolBreachMessage } from "./constants.ts";
 import type { AntigravityHost } from "./host.ts";
 import { canUsePromptImages, findConfigOption, levelsFrom, modelsFromOptions } from "./models.ts";
@@ -338,14 +337,14 @@ export class PromptRun {
 	/** Mode "default" from a mode config option, or the turn fails closed. */
 	private async pinDefaultMode(): Promise<void> {
 		const mode = findConfigOption(this.view(), "mode");
-		if (!mode?.values.some((value) => value.id === "default")) throw new StopTurn(AntigravityMessage.ModeNotSet);
+		if (!mode || !mode.values.some((value) => value.id === "default")) throw new StopTurn(AntigravityMessage.ModeNotSet);
 		if (mode.currentValue !== "default") await this.setOption(mode.configId, "default", AntigravityMessage.ModeNotSet);
 	}
 
 	/** The requested model from a model config option, or the turn fails closed. */
 	private async selectModel(modelId: string): Promise<void> {
 		const option = findConfigOption(this.view(), "model");
-		if (!option?.values.some((value) => value.id === modelId)) throw new StopTurn(AntigravityMessage.ModelUnavailable);
+		if (!option || !option.values.some((value) => value.id === modelId)) throw new StopTurn(AntigravityMessage.ModelUnavailable);
 		if (option.currentValue !== modelId) await this.setOption(option.configId, modelId, AntigravityMessage.ModelUnavailable);
 	}
 
@@ -357,7 +356,7 @@ export class PromptRun {
 	private async pinThinkingLevel(requested: ThinkingLevel | undefined): Promise<string | undefined> {
 		if (!requested) return undefined;
 		const option = findConfigOption(this.view(), "thought_level");
-		if (!option?.values.some((value) => value.id === requested)) return undefined;
+		if (!option || !option.values.some((value) => value.id === requested)) return undefined;
 		if (option.currentValue !== requested) await this.setOption(option.configId, requested, AntigravityMessage.LevelNotSet);
 		return requested;
 	}
@@ -479,6 +478,7 @@ export class PromptRun {
 				// A mode update, or anything LearnHarness doesn't know: the round can't be trusted to resume.
 				if (update.sessionUpdate === "current_mode_update") this.agent?.observeMode(update.currentModeId, frame);
 				this.expire();
+				return;
 		}
 	}
 

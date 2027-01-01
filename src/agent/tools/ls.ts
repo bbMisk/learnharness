@@ -54,7 +54,7 @@ export const lsTool: AgentTool<typeof lsInput> = {
 		try {
 			entries = await fs.readdir(dirPath);
 		} catch (e) {
-			throw new Error(`Cannot read directory: ${(e as Error).message}`, { cause: e });
+			throw new Error(`Cannot read directory: ${(e as Error).message}`);
 		}
 
 		// pi: alphabetical, case-insensitive.

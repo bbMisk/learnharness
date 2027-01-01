@@ -30,10 +30,15 @@ import type { JobRecord } from "../core/contracts.ts";
 
 export {
 	abortExtraction,
+	clearExtractionError,
+	extractionError,
 	ExtractionStageUnavailableError,
 	extractionStatuses,
 	formatExtractionError,
+	isChatExtractionRunning,
 	type ExtractionPhase,
+	type RunningExtraction,
+	type StartChatExtractionResult,
 } from "../agent/subagents/extraction.ts";
 export { chatStore } from "../store/chats.ts";
 

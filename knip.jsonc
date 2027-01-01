@@ -9,16 +9,8 @@
 		"src/agent/image-processing/*-worker.mjs"
 	],
 	"project": ["{app,components,lib,src,tests,scripts}/**/*.{ts,tsx,mjs,cjs}", "electron/**/*.cjs", "*.ts", "app/**/*.css"],
-	"ignoreExportsUsedInFile": true,
 	// Each plugin is its own package with its own lockfile and checks.
 	"ignore": ["plugins/**"],
-	// Aliases that name one schema or context for two roles are deliberate.
-	"exclude": ["duplicates"],
-	"ignoreIssues": {
-		// Kept unmodified and unmounted on purpose (docs/fork-workflow.md, Standing decisions).
-		"components/sidebar-folders.tsx": ["exports"],
-		"components/delete-session-dialog.tsx": ["exports"]
-	},
 	"ignoreDependencies": [
 		// Desktop packaging needs the copy @streamdown/code uses at the top level.
 		"shiki",

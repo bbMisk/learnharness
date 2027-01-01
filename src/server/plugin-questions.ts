@@ -37,7 +37,7 @@ function nativeResult(occurrence: PluginQuestionOccurrence, details: PluginQuest
 		id: newMessageId(), role: "toolResult", toolCallId: occurrence.toolCallId, toolName: occurrence.toolName,
 		lhQuestionOccurrence: occurrence, details: details as unknown as ToolResultMessage["details"],
 		content: nativeAnswerContent(text, details.kind === "plugin-question" ? details.images : undefined), isError: false, timestamp: Date.now(),
-	};
+	} as LhMessage;
 }
 function requireCurrent(messages: readonly LhMessage[], input: { questionId?: string; occurrence: PluginQuestionOccurrence }): PluginQuestionSnapshot {
 	const pending = pendingPluginQuestionOf(messages);
@@ -174,7 +174,7 @@ function cancellation(occurrence: PluginQuestionOccurrence, questionId: string |
 /** Projection verifies real native occurrence and genuine bound results, never metadata alone. */
 function unreadablePending(messages: readonly LhMessage[]): { occurrence: PluginQuestionOccurrence; questionId?: string; quietEligible: boolean } | undefined {
 	const call = pluginQuestionCallsOf(messages).find(call => call.status === "unreadable");
-	if (call?.annotation.status !== "unreadable") return undefined;
+	if (!call || call.annotation.status !== "unreadable") return undefined;
 	const binding = call.annotation.binding;
 	const questionId = binding?.questionId ?? call.annotation.identity?.questionId;
 	return {

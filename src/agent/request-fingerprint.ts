@@ -86,16 +86,16 @@ function prepareFingerprint(chatId: string, payload: Record<string, unknown>): {
 	const items = input.length - lead;
 	let prefixDigest: string | undefined;
 	for (let i = 0; i < items; i++) {
-		if (i === previous?.items) prefixDigest = history.copy().digest("hex");
+		if (previous && i === previous.items) prefixDigest = history.copy().digest("hex");
 		history.update(JSON.stringify(input[lead + i]) ?? "null").update("\n");
 	}
 	const digest = history.digest("hex");
-	if (items === previous?.items) prefixDigest = digest;
+	if (previous && items === previous.items) prefixDigest = digest;
 	const commit = () => {
 		// One entry per chat, most recently used last; the oldest chat goes first.
 		state.previous.delete(chatId);
 		state.previous.set(chatId, { model, promptHash, items, digest });
-		if (state.previous.size > MAX_TRACKED_CHATS) state.previous.delete(state.previous.keys().next().value);
+		if (state.previous.size > MAX_TRACKED_CHATS) state.previous.delete(state.previous.keys().next().value!);
 	};
 	if (!previous) return { fingerprint: { promptHash }, commit };
 	return {
