@@ -21,6 +21,7 @@ interface ProjectEdit {
 }
 
 const textUpTo = (value: unknown, max: number) => value === undefined || (typeof value === "string" && value.length <= max);
+const isObject = (value: unknown) => typeof value === "object" && value !== null;
 const textList = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((item) => typeof item === "string"));
 
 /** The edit, or the sentence that refuses it. */
@@ -30,13 +31,12 @@ function parseProjectEdit(body: unknown, id: string): ProjectEdit | string {
 	if (typeof name === "string" && name.length > NAME_MAX_CHARS) return `Project names can be at most ${NAME_MAX_CHARS} characters.`;
 	const named = name === undefined || (typeof name === "string" && !!name.trim());
 	const lists = [edit.addFileIds, edit.removeFileIds, edit.addFolders, edit.removeFolders];
-	if (!body || typeof body !== "object" || !named || !textUpTo(edit.instructions, 32000) || !expected || typeof expected !== "object" || !lists.every(textList))
-		return "Invalid project settings.";
+	if (![body, expected].every(isObject) || !named || !textUpTo(edit.instructions, 32000) || !lists.every(textList)) return "Invalid project settings.";
 	if (EDITED_TEXT.some((field) => edit[field] !== undefined && typeof recordOr(expected)[field] !== "string"))
 		return "Reload this project before saving. Keep a copy of your edits.";
 	if (typeof name === "string" && projectStore.nameTaken(name, id)) return "A project with that name already exists.";
 	if (edit.fileIds !== undefined || edit.folders !== undefined) return "Reload the project before removing files.";
-	return { ...edit, expected };
+	return { ...edit, expected: recordOr(expected) };
 }
 
 /** The project's folders after the edit, or why one cannot be added. */
@@ -55,9 +55,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 	if (!projectStore.get(id)) return refuse("Project not found.", 404);
 	const edit = parseProjectEdit(await request.json().catch(() => null), id);
 	if (typeof edit === "string") return refuse(edit);
-	const { name, instructions, expected, addFileIds, removeFileIds } = edit;
+	const { name, instructions, expected, addFileIds = [], removeFileIds = [] } = edit;
 	try {
-		await Promise.all((addFileIds ?? []).map((file) => uploadStore.read(file)));
+		await Promise.all(addFileIds.map((file) => uploadStore.read(file)));
 		// No await between comparison and write: edits and file deltas use the current host record.
 		const current = projectStore.get(id)!;
 		const folders = editedFolders(current.folders ?? [], edit);
@@ -71,7 +71,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 		projectStore.update(id, {
 			...(name !== undefined ? { name } : {}),
 			...(instructions !== undefined ? { instructions } : {}),
-			...(addFileIds || removeFileIds ? { fileIds: [...current.fileIds.filter((file) => !removeFileIds?.includes(file)), ...(addFileIds ?? [])] } : {}),
+			...(edit.addFileIds || edit.removeFileIds ? { fileIds: [...current.fileIds.filter((file) => !removeFileIds.includes(file)), ...addFileIds] } : {}),
 			...(edit.addFolders || edit.removeFolders ? { folders } : {}),
 		});
 		return Response.json(await projectView(id));

@@ -12,7 +12,7 @@ import type { QueuedSteerLine } from "@/components/queued-steers";
 import type { PrepareBuiltinSubmission, PreparePluginQuestionSubmission, PrepareThinkingSubmission } from "@/components/plugin-submission-adapters";
 import type { NativeQuestionViewState, SessionInputViewReader, SessionViewTargets, ViewReaderRef } from "@/components/session-view-readers";
 import type { PluginQuestionDraft } from "@/components/session-core";
-import { assertNever, pluginQuestionOccurrenceKey } from "@/src/core";
+import { assertNever, isOneOf, pluginQuestionOccurrenceKey, QUESTION_TOOLS } from "@/src/core";
 import type { ChatInput, pendingQuestionOf, Phase3, PluginQuestionSnapshot, PluginSessionViewInput, PluginSubmissionOccurrence, QuestionAnswerData, QuestionData, QuestionFormDraft } from "@/src/core";
 
 type Pending = NonNullable<ReturnType<typeof pendingQuestionOf>>;
@@ -160,7 +160,16 @@ interface ViewState {
 	readingThinking: string;
 }
 
-function readDockView({ viewTargets, input, readers, expanded, revealed, readingThinking }: ViewState): PluginSessionViewInput {
+function readQuestion({ messageId, contentIndex, toolCallId, tool: toolName }: Pending, { viewTargets, readers, expanded, revealed, readingThinking }: ViewState): PluginSessionViewInput {
+	const mounted = readers.native.current?.();
+	const target = mounted?.question.id === toolCallId ? viewTargets.answer(mounted.question) : undefined;
+	return target && mounted
+		? { ...target, expanded, revealed, available: true, draft: { ...mounted.draft, readingThinking } }
+		: { type: "unavailable", occurrence: { messageId, contentIndex, toolCallId, toolName }, expanded, revealed };
+}
+
+function readDockView(state: ViewState): PluginSessionViewInput {
+	const { viewTargets, input, readers, expanded, revealed } = state;
 	const available = () => readers.custom.current?.().available ?? false;
 	switch (input.kind) {
 		case "plugin-question":
@@ -168,14 +177,8 @@ function readDockView({ viewTargets, input, readers, expanded, revealed, reading
 			return { ...viewTargets.pluginQuestion, input: input.snapshot.input, expanded, revealed, available: available(), draft: input.draft };
 		case "unreadable-question":
 			return { type: "unavailable", ...(input.occurrence ? { occurrence: input.occurrence } : {}), expanded, revealed };
-		case "question": {
-			const { messageId, contentIndex, toolCallId, tool: toolName } = input.pending;
-			const state = readers.native.current?.();
-			const target = state?.question.id === toolCallId ? viewTargets.answer(state.question) : undefined;
-			return target && state
-				? { ...target, expanded, revealed, available: true, draft: { ...state.draft, readingThinking } }
-				: { type: "unavailable", occurrence: { messageId, contentIndex, toolCallId, toolName }, expanded, revealed };
-		}
+		case "question":
+			return readQuestion(input.pending, state);
 		case "plugin-problem":
 			if (!viewTargets.pluginProblem) break;
 			return { ...viewTargets.pluginProblem, input: input.problem.snapshot.input, expanded, available: available(), draft: input.problem.draft };
@@ -232,11 +235,13 @@ export function DockInputView({ input, dock, readers, expanded, revealPending, h
 			return <PluginQuestionDock viewReader={readers.custom} snapshot={input.snapshot} chatId={dock.chatId} draft={input.draft} expanded={expanded} reveal={revealPending} onExpand={onReveal} ready={dock.pluginReady} available={dock.pluginAvailable} reconciliation={dock.reconciliation} readingRef={readingRef} onMicAvailable={dock.onPluginMicAvailable} send={dock.onPluginSend} dismiss={dock.onPluginDismiss} prepareSubmission={dock.onPreparePluginQuestion} />;
 		case "unreadable-question":
 			return <UnreadableQuestion dock={dock} />;
-		case "question":
+		case "question": {
+			const { tool } = input.pending;
+			if (!isOneOf(QUESTION_TOOLS, tool)) return null; // pendingQuestionOf only returns these
 			return (
 				<QuestionDock
 					viewReader={readers.native}
-					toolName={input.pending.tool as "quiz" | "probe" | "ask_user_question" | "explain" | "recall"}
+					toolName={tool}
 					toolCallId={input.pending.toolCallId}
 					input={input.pending.input as never}
 					expanded={expanded}
@@ -258,6 +263,7 @@ export function DockInputView({ input, dock, readers, expanded, revealPending, h
 					onLayout={onLayout}
 				/>
 			);
+		}
 		case "plugin-problem":
 			return <PluginProblemDock {...input.problem} viewReader={readers.custom} expanded={expanded} onExpand={onExpand} />;
 		case "practice": {

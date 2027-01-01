@@ -2,7 +2,7 @@ import { ConnectionSettings } from "./connection-settings";
 import { SettingsRow, SettingsSection, ThinSelect, Toggle } from "./controls";
 import { SessionModeChips } from "./session-mode-chips";
 import { UpdateSettings } from "./update-settings.tsx";
-import type { GeneralSettings } from "@/src/core";
+import { isOneOf, REVEAL_QUESTIONS, type GeneralSettings } from "@/src/core";
 
 type SwitchKey = { [K in keyof GeneralSettings]-?: Required<GeneralSettings>[K] extends boolean ? K : never }[keyof GeneralSettings];
 interface Switch {
@@ -43,7 +43,7 @@ export function GeneralSection({ general, saving, onChange, onAutoUpdateChange }
 					ariaLabel="Reveal questions"
 					value={general.revealQuestions ?? "cram"}
 					disabled={saving}
-					onChange={(value) => onChange({ revealQuestions: value as "cram" | "always" | "never" })}
+					onChange={(value) => { if (isOneOf(REVEAL_QUESTIONS, value)) onChange({ revealQuestions: value }); }}
 				>
 					<option value="cram">In cram mode</option>
 					<option value="always">Always</option>
